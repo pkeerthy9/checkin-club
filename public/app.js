@@ -459,6 +459,7 @@ async function loadEvents() {
     const response = await api('events')
     if (!response.ok) throw new Error('Events unavailable')
     events = (await response.json()).events
+    document.dispatchEvent(new CustomEvent('checkin:events', { detail: events }))
     renderEvents()
     el('events-message').textContent = events.length ? '' : 'No events are open for registration.'
   } catch {

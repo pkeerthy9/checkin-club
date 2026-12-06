@@ -6,6 +6,10 @@ Participants choose an approved event and immediately receive a QR pass after re
 
 Admins approve or hide listings, switch event rosters, and scan passes continuously. An organizer or admin can delete an event from public view, which closes registration and check-in while retaining the roster. Admins can restore a deleted event as hidden before approving it again. The admin can optionally keep the desk unlocked in the current tab through a refresh. The admin can assign an organizer key to a legacy listing or replace a lost key after verifying the organizer and share the new key privately. A pass only works for the event where it was issued.
 
+## Website help
+
+Use **Site help** to ask about registration, QR passes, event listings, or admin check-in. The built-in helper can show details from public listings and link you to the right page. Messages stay in the current page and are not sent to a chat service.
+
 ## Run locally
 
 Use Node.js 24 or newer.

@@ -5,6 +5,7 @@ const files = [
   ['/', 'public/index.html', 'text/html'],
   ['/style.css', 'public/style.css', 'text/css'],
   ['/app.js', 'public/app.js', 'text/javascript'],
+  ['/help.js', 'public/help.js', 'text/javascript'],
   ['/jsQR.js', 'node_modules/jsqr/dist/jsQR.js', 'text/javascript'],
 ]
 const assets = Object.fromEntries(await Promise.all(files.map(async ([route, file, type]) =>

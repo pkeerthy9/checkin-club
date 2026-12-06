@@ -6,11 +6,12 @@
 <title>Hackathon Check-in</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/jsQR.js" defer></script>
+<script src="/help.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
 <header class="wrap topbar">
-  <a class="brand" href="#events"><span class="mark" aria-hidden="true">↳</span> Events</a>
+  <a class="brand" href="#events"><span class="mark" aria-hidden="true">✦</span> Events</a>
   <nav class="top-nav" aria-label="Site navigation">
     <a class="help-link" href="#passes">My passes</a>
     <a class="help-link" href="#organizer">Organizer</a>
@@ -24,7 +25,12 @@
         <h1 id="events-title" tabindex="-1">Events</h1>
         <p>Select an event to register and get your QR pass.</p>
       </div>
-      <div class="orbit" aria-hidden="true"></div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="art-spark art-spark-large">✦</span>
+        <span class="art-spark art-spark-small">✧</span>
+        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
+        <span class="art-buddy"><span class="buddy-face"></span></span>
+      </div>
     </div>
     <div id="event-list" class="event-list"></div>
     <p id="events-message" role="status"></p>
@@ -36,7 +42,12 @@
         <h1 id="passes-title" tabindex="-1">My passes</h1>
         <p>Open a QR pass saved in this browser.</p>
       </div>
-      <div class="orbit" aria-hidden="true"></div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="art-spark art-spark-large">✦</span>
+        <span class="art-spark art-spark-small">✧</span>
+        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
+        <span class="art-buddy"><span class="buddy-face"></span></span>
+      </div>
     </div>
     <div class="event-list" id="saved-passes"></div>
     <p id="saved-passes-message"></p>
@@ -48,7 +59,12 @@
         <h1 id="organizer-title" tabindex="-1">Organizer</h1>
         <p>Submit an event for review and track registration and check-in totals.</p>
       </div>
-      <div class="orbit" aria-hidden="true"></div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="art-spark art-spark-large">✦</span>
+        <span class="art-spark art-spark-small">✧</span>
+        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
+        <span class="art-buddy"><span class="buddy-face"></span></span>
+      </div>
     </div>
     <div class="grid organizer-grid">
       <form id="event-form" class="card">
@@ -114,7 +130,12 @@
         <h1 id="register-title" tabindex="-1">Register</h1>
         <p>Get a QR pass to show at check-in.</p>
       </div>
-      <div class="orbit" aria-hidden="true"></div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="art-spark art-spark-large">✦</span>
+        <span class="art-spark art-spark-small">✧</span>
+        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
+        <span class="art-buddy"><span class="buddy-face"></span></span>
+      </div>
     </div>
     <section id="event-details" class="card registration" hidden>
       <h2>Event details</h2>
@@ -153,7 +174,12 @@
       <h1 id="event" tabindex="-1">Admin check-in</h1>
       <p>Scan passes and track arrivals at the door.</p>
     </div>
-    <div class="orbit" aria-hidden="true"></div>
+    <div class="hero-art" aria-hidden="true">
+        <span class="art-spark art-spark-large">✦</span>
+        <span class="art-spark art-spark-small">✧</span>
+        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
+        <span class="art-buddy"><span class="buddy-face"></span></span>
+      </div>
   </section>
   <form id="access" class="card registration" hidden>
     <label for="key">Admin access key</label>
@@ -226,5 +252,31 @@
   </details>
   </div>
 </main>
+<aside class="site-help" aria-label="Website help">
+  <section id="help-panel" class="help-panel" aria-labelledby="help-title" hidden>
+    <header class="help-header">
+      <span class="help-mascot" aria-hidden="true"><span class="buddy-face"></span></span>
+      <h2 id="help-title">Website helper</h2>
+      <button type="button" id="help-close" class="help-close" aria-label="Close help chat">×</button>
+    </header>
+    <div id="help-log" class="help-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat messages">
+      <p class="help-bubble">Hi! Ask me how to register, find a QR pass, or manage an event.</p>
+    </div>
+    <div class="help-topics" aria-label="Suggested questions">
+      <button type="button">How do I register?</button>
+      <button type="button">Where is my QR pass?</button>
+      <button type="button">How do I create an event?</button>
+    </div>
+    <form id="help-form" class="help-form">
+      <label class="sr-only" for="help-question">Question about the website</label>
+      <input id="help-question" maxlength="240" placeholder="Ask a question…" autocomplete="off" required>
+      <button>Send</button>
+    </form>
+  </section>
+  <button type="button" id="help-toggle" class="help-toggle" aria-controls="help-panel" aria-expanded="false">
+    <span class="help-mascot" aria-hidden="true"><span class="buddy-face"></span></span>
+    Site help
+  </button>
+</aside>
 </body>
 </html>

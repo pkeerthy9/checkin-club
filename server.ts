@@ -37,6 +37,7 @@ const files = new Map([
   ['/', ['public/index.html', 'text/html']],
   ['/style.css', ['public/style.css', 'text/css']],
   ['/app.js', ['public/app.js', 'text/javascript']],
+  ['/help.js', ['public/help.js', 'text/javascript']],
   ['/jsQR.js', ['node_modules/jsqr/dist/jsQR.js', 'text/javascript']],
 ])
 const port = Number(process.env.PORT || 3000)
