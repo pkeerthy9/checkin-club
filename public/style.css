@@ -190,3 +190,15 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 .pass code { overflow-wrap: anywhere; }
 
 .lock-button { margin-bottom: 14px; }
+
+.top-nav { display: flex; gap: 20px; }
+.event-list { display: grid; gap: 12px; margin-bottom: 30px; }
+.event-list .event-card { margin-bottom: 0; }
+.organizer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 30px; }
+#event-form > input, #issued-key { display: block; width: 100%; margin-bottom: 12px; }
+#organizer-access-key { margin-top: 16px; }
+.organizer-stats { display: flex; gap: 24px; }
+.organizer-stats dd { margin: 0; font-size: 1.75rem; font-weight: 700; }
+.admin-controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; justify-content: space-between; margin-bottom: 16px; }
+.admin-controls select { max-width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: white; padding: 8px 10px; font: inherit; }
+@media (max-width: 720px) { .organizer-grid { grid-template-columns: 1fr; } }

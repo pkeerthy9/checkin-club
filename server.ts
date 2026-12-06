@@ -14,7 +14,21 @@ const expected = Buffer.from('Bearer ' + adminKey)
 await mkdir(directory, { recursive: true })
 const db = new DatabaseSync(directory + '/event.db')
 db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
-db.exec(await readFile('db/0000_registrations.sql', 'utf8'))
+db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)')
+for (const [version, file] of ['0000_registrations.sql', '0001_events.sql'].entries()) {
+  const sql = await readFile('db/' + file, 'utf8')
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (!db.prepare('SELECT version FROM schema_migrations WHERE version = ?').get(version)) {
+      db.exec(sql)
+      db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(version)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
 const query = {
   first: (sql: string, ...args: string[]) => db.prepare(sql).get(...args),
   all: (sql: string, ...args: string[]) => db.prepare(sql).all(...args),

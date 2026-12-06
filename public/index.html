@@ -11,7 +11,10 @@
 <body>
 <header class="wrap topbar">
   <a class="brand" href="#events"><span class="mark" aria-hidden="true">↳</span> Events</a>
-  <a class="help-link" href="#check-in">Admin</a>
+  <nav class="top-nav" aria-label="Access">
+    <a class="help-link" href="#organizer">Organizer</a>
+    <a class="help-link" href="#check-in">Admin</a>
+  </nav>
 </header>
 <main class="wrap">
   <section id="events" aria-labelledby="events-title">
@@ -22,20 +25,57 @@
       </div>
       <div class="orbit" aria-hidden="true"></div>
     </div>
-    <a class="card event-card" href="#register">
-      <span class="event-icon" aria-hidden="true">&lt;/&gt;</span>
-      <span class="event-info">
-        <strong id="event-name">Campus Hackathon</strong>
-        <small>Participant registration</small>
-      </span>
-      <span class="button event-action">Register</span>
-    </a>
+    <div id="event-list" class="event-list"></div>
+    <p id="events-message" role="status"></p>
+  </section>
+  <section id="organizer" hidden>
+    <a class="back-link" href="#events">Back to events</a>
+    <div class="intro">
+      <div class="intro-content">
+        <h1 id="organizer-title" tabindex="-1">Organizer</h1>
+        <p>Publish your event and track how many participants register.</p>
+      </div>
+      <div class="orbit" aria-hidden="true"></div>
+    </div>
+    <div class="grid organizer-grid">
+      <form id="event-form" class="card">
+        <h2>Publish an event</h2>
+        <label for="program-name">Event name</label>
+        <input id="program-name" name="name" maxlength="100" required>
+        <label for="program-date">Event date</label>
+        <input id="program-date" name="eventDate" type="date" required>
+        <button>Publish event</button>
+        <p id="event-result" role="status"></p>
+        <div id="organizer-access-key" hidden>
+          <label for="issued-key">Your organizer key</label>
+          <input id="issued-key" readonly autocomplete="off" spellcheck="false">
+          <p class="muted">Save this key now. Use it to reopen this event’s totals.</p>
+          <a id="published-event">Open public registration</a>
+        </div>
+      </form>
+      <section class="card">
+        <form id="counts-form">
+          <h2>View participant totals</h2>
+          <label for="organizer-key">Organizer key</label>
+          <div class="inputs"><input id="organizer-key" type="password" autocomplete="off" required><button>Show totals</button></div>
+          <p id="counts-message" role="status"></p>
+        </form>
+        <section id="organizer-counts" hidden>
+          <h3 id="counts-event"></h3>
+          <dl class="organizer-stats">
+            <div><dt>Registered</dt><dd id="organizer-registered"></dd></div>
+            <div><dt>Checked in</dt><dd id="organizer-arrived"></dd></div>
+          </dl>
+          <button id="lock-counts" type="button">Lock totals</button>
+        </section>
+      </section>
+    </div>
   </section>
   <section id="register" hidden>
     <a class="back-link" href="#events">Back to events</a>
     <div class="intro">
       <div class="intro-content">
-        <h1 id="register-title" tabindex="-1">Register for Campus Hackathon</h1>
+        <h1 id="register-title" tabindex="-1">Register</h1>
         <p>Get a QR pass to show at check-in.</p>
       </div>
       <div class="orbit" aria-hidden="true"></div>
@@ -75,7 +115,10 @@
   </form>
   <p id="connection" role="status" hidden></p>
   <div id="desk" hidden>
-    <button type="button" id="lock-desk" class="lock-button">Lock admin desk</button>
+    <div class="card admin-controls">
+      <div><label for="admin-event">Event</label><select id="admin-event"></select></div>
+      <button type="button" id="lock-desk">Lock admin desk</button>
+    </div>
     <section class="stats" aria-label="Attendance">
       <div class="card"><span>Registered</span><strong id="total">—</strong></div>
       <div class="card"><span>Checked in</span><strong id="arrived">—</strong></div>
