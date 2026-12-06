@@ -1,4 +1,4 @@
-# Hackathon Check-in
+# CheckIn Club
 
 Organizers submit an event with its schedule, venue, description, public contact email, and an optional image poster. The browser resizes poster uploads for the event cards and registration page. New listings and edits require site admin approval. Published listings retain their last approved details while changes wait in the admin review queue. Organizers use an event-specific key to see totals, resubmit edits, and close or reopen registration.
 
