@@ -32,10 +32,10 @@ async function readBody(request) {
 const field = value => typeof value === 'string' ? value.trim() : ''
 const columns = 'code, name, email, team, registered_at, checked_in_at'
 
-export async function handleApi(request, { query, isAdmin, event, hosted }) {
+export async function handleApi(request, { query, isAdmin, event }) {
   const path = new URL(request.url).pathname
   if (request.method === 'GET' && path === '/api/event') {
-    return json(200, { event, hosted })
+    return json(200, { event })
   }
 
   if (request.method === 'POST' && path === '/api/register') {

@@ -48,7 +48,6 @@ createServer(async (req, res) => {
       query,
       isAdmin: expected.length === supplied.length && timingSafeEqual(expected, supplied),
       event: process.env.EVENT_NAME || 'Campus Hackathon',
-      hosted: false,
     })
     res.writeHead(response.status, Object.fromEntries(response.headers))
     res.end(await response.text())

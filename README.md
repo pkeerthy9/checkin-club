@@ -16,7 +16,7 @@ Open http://localhost:3000. Use the generated key from your own terminal environ
 
 ## Hosted app
 
-The Sites deployment uses D1 for registrations and ChatGPT sign-in for admins. Set the private runtime variable `ADMIN_EMAIL` to the email of the event organizer’s ChatGPT account. Participant registration is public. The organizer’s email allowlist is checked server-side before each roster read and check-in. The Node version uses its own `ADMIN_KEY` and never trusts identity headers.
+The Sites deployment uses D1 and a private admin key. Generate a random 64-character hexadecimal key and store its SHA-256 digest as the secret runtime variable `ADMIN_KEY_SHA256`. Hash the key text without a trailing newline. Keep the original key private and use it on the Admin page. Only requests with the correct key can access the roster or record check-ins. Local startup uses `ADMIN_KEY` directly.
 
 ## Duplicate scans
 

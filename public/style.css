@@ -188,3 +188,5 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 #registration-error:empty { display: none; }
 .pass img { display: block; max-width: 100%; height: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 12px; }
 .pass code { overflow-wrap: anywhere; }
+
+.lock-button { margin-bottom: 14px; }

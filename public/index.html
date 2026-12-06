@@ -68,11 +68,6 @@
     </div>
     <div class="orbit" aria-hidden="true"></div>
   </section>
-  <section id="hosted-access" class="card registration" hidden>
-    <h2>Organizer sign-in</h2>
-    <p>Sign in with the ChatGPT account that owns this site.</p>
-    <a class="button" href="/signin-with-chatgpt" target="_top">Sign in with ChatGPT</a>
-  </section>
   <form id="access" class="card registration" hidden>
     <label for="key">Admin access key</label>
     <div class="inputs"><input id="key" type="password" autocomplete="off" required><button>Unlock desk</button></div>
@@ -80,6 +75,7 @@
   </form>
   <p id="connection" role="status" hidden></p>
   <div id="desk" hidden>
+    <button type="button" id="lock-desk" class="lock-button">Lock admin desk</button>
     <section class="stats" aria-label="Attendance">
       <div class="card"><span>Registered</span><strong id="total">—</strong></div>
       <div class="card"><span>Checked in</span><strong id="arrived">—</strong></div>

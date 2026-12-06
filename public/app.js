@@ -3,7 +3,6 @@ const video = el('video')
 const canvas = document.createElement('canvas')
 const context = canvas.getContext('2d', { willReadFrequently: true })
 let adminKey = ''
-let hosted = false
 let roster = []
 let busy = false
 let cameraPending = false
@@ -46,20 +45,31 @@ function renderRoster() {
   }
 }
 
+function lockDesk() {
+  adminKey = ''
+  stopCamera()
+  roster = []
+  renderRoster()
+  el('desk').hidden = true
+  el('access').hidden = false
+  el('connection').hidden = true
+  el('code').value = ''
+  el('search').value = ''
+  feedback('')
+}
+
 async function refresh() {
+  const checkingKey = adminKey
   try {
     const response = await api('attendees')
+    if (checkingKey !== adminKey) return false
     if (response.status === 401) {
-      stopCamera()
-      el('desk').hidden = true
-      el('access').hidden = hosted
-      el('hosted-access').hidden = !hosted
-      roster = []
-      renderRoster()
+      lockDesk()
       return false
     }
     if (!response.ok) throw new Error('Roster unavailable')
     const data = await response.json()
+    if (checkingKey !== adminKey) return false
     roster = data.attendees
     const arrived = roster.filter(person => person.checked_in_at).length
     el('total').textContent = roster.length
@@ -67,11 +77,11 @@ async function refresh() {
     el('pending').textContent = roster.length - arrived
     el('access').hidden = true
     el('desk').hidden = false
-    el('hosted-access').hidden = true
     el('connection').hidden = true
     renderRoster()
     return true
   } catch {
+    if (checkingKey !== adminKey) return false
     el('connection').hidden = false
     el('connection').textContent = 'Could not refresh attendance. Retrying shortly.'
     return false
@@ -190,13 +200,19 @@ el('manual').addEventListener('submit', event => {
 el('search').addEventListener('input', renderRoster)
 el('access').addEventListener('submit', async event => {
   event.preventDefault()
-  adminKey = el('key').value
+  adminKey = el('key').value.trim()
   if (await refresh()) {
     el('key').value = ''
     el('access-message').textContent = ''
   } else {
+    el('key').value = ''
     el('access-message').textContent = 'Could not unlock the desk. Check the key and try again.'
   }
+})
+
+el('lock-desk').addEventListener('click', () => {
+  lockDesk()
+  el('key').focus()
 })
 
 el('registration').addEventListener('submit', async event => {
@@ -238,7 +254,8 @@ function showPage(moveFocus = false) {
   el('register').hidden = !showRegistration
   el('events').hidden = showAdmin || showRegistration
 
-  if (showAdmin) void refresh()
+  if (showAdmin && adminKey) void refresh()
+  else if (showAdmin) lockDesk()
   else stopCamera()
   if (location.hash === '#how-it-works') el('how-it-works').open = true
   if (moveFocus && location.hash !== '#how-it-works') {
@@ -258,7 +275,6 @@ async function loadEvent() {
     const response = await api('event')
     const data = await response.json()
     if (!response.ok) throw new Error('Event unavailable')
-    hosted = data.hosted
     el('event-name').textContent = data.event
     el('register-title').textContent = 'Register for ' + data.event
   } catch {

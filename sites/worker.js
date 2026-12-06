@@ -1,6 +1,18 @@
 import { handleApi } from '../api.js'
 import assets from 'check-in-assets'
 
+async function hasAdminKey(request, expected) {
+  const header = request.headers.get('Authorization') || ''
+  if (!/^[0-9a-f]{64}$/.test(expected || '') || !/^Bearer [0-9a-f]{64}$/.test(header)) return false
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(header.slice(7)))
+  const bytes = new Uint8Array(hash)
+  let difference = 0
+  for (let i = 0; i < bytes.length; i++) {
+    difference |= bytes[i] ^ Number.parseInt(expected.slice(i * 2, i * 2 + 2), 16)
+  }
+  return difference === 0
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname
@@ -11,15 +23,13 @@ export default {
         headers: { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
       })
     }
-    const email = request.headers.get('oai-authenticated-user-email')?.toLowerCase()
-    const userId = request.headers.get('oai-authenticated-user-id')
-    const isAdmin = Boolean(userId && email && email === env.ADMIN_EMAIL?.toLowerCase())
     const query = {
       first: (sql, ...values) => env.DB.prepare(sql).bind(...values).first(),
       all: async (sql, ...values) => (await env.DB.prepare(sql).bind(...values).all()).results,
     }
     try {
-      return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME || 'Campus Hackathon', hosted: true })
+      const isAdmin = await hasAdminKey(request, env.ADMIN_KEY_SHA256)
+      return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME || 'Campus Hackathon' })
     } catch (error) {
       console.error(error)
       return Response.json({ message: 'Server error. Try again.' }, {
