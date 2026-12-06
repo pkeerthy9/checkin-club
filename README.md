@@ -1,5 +1,7 @@
 # CheckIn Club
 
+[Open the live site](https://hackathon-check-in-demo.poisedstoat256.chatgpt.site)
+
 Organizers submit an event with its schedule, venue, description, public contact email, and an optional image poster. The browser resizes poster uploads for the event cards and registration page. New listings and edits require site admin approval. Published listings retain their last approved details while changes wait in the admin review queue. Organizers use an event-specific key to see totals, resubmit edits, and close or reopen registration.
 
 Participants choose an approved event and immediately receive a QR pass after registering. They can download it or open My passes in the same browser to recover it. If they lose browser access, the admin can download the original pass and share it privately after verifying their identity. The app does not send email.
