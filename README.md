@@ -2,6 +2,10 @@
 
 A single-event check-in desk for volunteers. Scan a QR pass, upload its image, or search for an attendee and enter their pass code. The attendance totals refresh across desks every three seconds.
 
+## Public demo
+
+[Try Hackathon Check-in](https://hackathon-check-in-demo.poisedstoat256.chatgpt.site). Download and upload the sample QR, try a duplicate, or reset the demo. The hosted sample roster is stored in your browser. Run this repository to try the TypeScript and SQLite backend across devices.
+
 ## Run the demo
 
 Install Node.js 24 or newer, then run:
