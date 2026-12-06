@@ -11,7 +11,8 @@
 <body>
 <header class="wrap topbar">
   <a class="brand" href="#events"><span class="mark" aria-hidden="true">↳</span> Events</a>
-  <nav class="top-nav" aria-label="Access">
+  <nav class="top-nav" aria-label="Site navigation">
+    <a class="help-link" href="#passes">My passes</a>
     <a class="help-link" href="#organizer">Organizer</a>
     <a class="help-link" href="#check-in">Admin</a>
   </nav>
@@ -27,6 +28,18 @@
     </div>
     <div id="event-list" class="event-list"></div>
     <p id="events-message" role="status"></p>
+  </section>
+  <section id="passes" hidden>
+    <a class="back-link" href="#events">Back to events</a>
+    <div class="intro">
+      <div class="intro-content">
+        <h1 id="passes-title" tabindex="-1">My passes</h1>
+        <p>Open a QR pass saved in this browser.</p>
+      </div>
+      <div class="orbit" aria-hidden="true"></div>
+    </div>
+    <div class="event-list" id="saved-passes"></div>
+    <p id="saved-passes-message"></p>
   </section>
   <section id="organizer" hidden>
     <a class="back-link" href="#events">Back to events</a>
@@ -154,12 +167,19 @@
       <div><label for="admin-event">Event</label><select id="admin-event"></select></div>
       <button type="button" id="lock-desk">Lock admin desk</button>
     </div>
+    <section class="card review-queue">
+      <h2>Pending approval <span id="review-count"></span></h2>
+      <ul id="review-list"></ul>
+      <p id="review-empty">No submissions to review.</p>
+    </section>
     <section class="card moderation">
-      <h2>Event approval</h2>
+      <h2 id="moderation-title" tabindex="-1">Event approval</h2>
+      <p id="draft-note" hidden>These are the proposed details. The approved listing stays live until you approve these edits.</p>
       <p id="moderation-details"></p>
       <img id="admin-poster" class="poster-preview" hidden>
       <div class="inputs">
         <button id="approve-event" type="button">Approve and publish</button>
+        <button id="discard-edits" type="button" hidden>Discard edits</button>
         <button id="hide-event" type="button">Hide event</button>
         <button id="admin-delete" class="danger" type="button">Delete event</button>
         <button id="admin-restore" type="button" hidden>Restore event</button>

@@ -274,6 +274,33 @@ function qrFile(qr) {
   return URL.createObjectURL(new Blob([qr], { type: 'image/svg+xml' }))
 }
 
+function renderSavedPasses() {
+  const ids = new Set(passes.keys())
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(passStorageKey(''))) ids.add(key.slice(passStorageKey('').length))
+    }
+  } catch { /* Still show passes issued in this tab. */ }
+
+  const cards = []
+  for (const id of ids) {
+    const saved = passes.get(id) || readStored(localStorage, passStorageKey(id))
+    if (!saved?.qr || !saved?.code || !saved.eventName) continue
+    const event = events.find(event => event.id === id)
+    const card = document.createElement('a')
+    card.className = 'card saved-pass'
+    card.href = '#register/' + encodeURIComponent(id)
+    const title = document.createElement('strong')
+    title.textContent = event?.name || saved.eventName
+    const action = document.createElement('span')
+    action.textContent = event ? 'Open pass' : 'Event unavailable'
+    card.append(title, action)
+    cards.push(card)
+  }
+  el('saved-passes').replaceChildren(...cards)
+  el('saved-passes-message').textContent = cards.length ? '' : 'You don’t have any passes saved in this browser.'
+}
+
 function renderPass(event, focus = false) {
   const id = location.hash.slice('#register/'.length)
   let pass = passes.get(id)
@@ -325,7 +352,7 @@ function clearPoster(image) {
 
 async function privatePoster(id, event, route, key) {
   const image = el(id)
-  const request = event?.has_poster ? event.id + ':' + event.poster_version : ''
+  const request = event?.has_poster ? event.id + ':' + event.poster_version + ':' + (event.review_version ?? '') : ''
   if (request && image.dataset.request === request) return
   clearPoster(image)
   if (!request) return
@@ -445,24 +472,55 @@ function clearReplacementKey() {
   el('replacement-label').hidden = true
 }
 
+function renderReviewQueue() {
+  const pending = adminEvents.filter(event => !event.deleted_at && (event.status === 'pending' || event.draft))
+  el('review-count').textContent = '(' + pending.length + ')'
+  el('review-empty').hidden = pending.length > 0
+  el('review-list').replaceChildren(...pending.map(event => {
+    const row = document.createElement('li')
+    const title = document.createElement('span')
+    title.textContent = (event.draft?.name || event.name) + (event.status === 'pending' ? ' · New event' : ' · Edits')
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = 'Review'
+    button.setAttribute('aria-label', 'Review ' + (event.draft?.name || event.name))
+    button.addEventListener('click', () => {
+      const select = el('admin-event')
+      select.value = event.id
+      select.dispatchEvent(new Event('change'))
+      el('moderation-title').focus()
+    })
+    row.append(title, button)
+    return row
+  }))
+}
+
 function showModeration() {
   const event = adminEvents.find(event => event.id === adminEvent)
   if (!event) return
+  const details = event.draft || event
   el('moderation-details').textContent = [
     event.deleted_at ? 'Deleted' : event.status[0].toUpperCase() + event.status.slice(1),
-    event.name, eventSchedule(event), event.venue, event.description, event.contact,
+    details.name, eventSchedule(details), details.venue, details.description, details.contact,
   ].filter(Boolean).join('\n')
   const deleted = Boolean(event.deleted_at)
-  el('approve-event').disabled = adminChangingEvent || deleted || event.status === 'published'
+  el('draft-note').hidden = deleted || !event.draft || event.status !== 'published'
+  el('approve-event').textContent = event.draft ? 'Approve edits' : 'Approve and publish'
+  el('approve-event').disabled = adminChangingEvent || deleted || (event.status === 'published' && !event.draft)
+  el('discard-edits').hidden = deleted || !event.draft
+  el('discard-edits').disabled = adminChangingEvent
   el('hide-event').disabled = adminChangingEvent || deleted || event.status === 'hidden'
-  el('reset-organizer').disabled = adminChangingEvent || deleted || !event.has_organizer
+  el('reset-organizer').disabled = adminChangingEvent || deleted
+  el('reset-organizer').textContent = event.has_organizer ? 'Replace organizer key' : 'Assign organizer key'
   el('admin-delete').hidden = deleted
   el('admin-delete').disabled = adminChangingEvent
   el('admin-restore').hidden = !deleted
   el('admin-restore').disabled = adminChangingEvent
   el('scanner-panel').hidden = deleted
   if (deleted) stopCamera()
-  if (adminKey) void privatePoster('admin-poster', event, 'admin/poster' + eventQuery(event.id), adminKey)
+  const posterEvent = { ...event, name: details.name, has_poster: details.has_poster }
+  if (adminKey) void privatePoster('admin-poster', posterEvent,
+    'admin/poster' + eventQuery(event.id) + (event.draft ? '&draft=1' : ''), adminKey)
 }
 
 async function loadAdminEvents() {
@@ -479,6 +537,7 @@ async function loadAdminEvents() {
     if (key !== adminKey) return false
     if (JSON.stringify(nextEvents) === JSON.stringify(adminEvents)) return true
     adminEvents = nextEvents
+    renderReviewQueue()
     if (!adminEvents.some(event => event.id === adminEvent)) adminEvent = adminEvents[0]?.id || ''
     el('admin-event').replaceChildren(...adminEvents.map(event => new Option(event.name + ' (' + (event.deleted_at ? 'deleted' : event.status) + ')', event.id)))
     el('admin-event').value = adminEvent
@@ -515,13 +574,15 @@ async function adminChange(action, body) {
     if (response.status === 401) return lockDesk()
     if (!response.ok) {
       el('moderation-message').textContent = data.message
+      if (response.status === 409) await loadAdminEvents()
       return
     }
     if (data.organizerKey) {
       el('replacement-key').value = data.organizerKey
       el('replacement-key').hidden = false
       el('replacement-label').hidden = false
-      el('moderation-message').textContent = 'Share the replacement key privately with the verified organizer.'
+      el('moderation-message').textContent = 'Share the key privately with the verified organizer.'
+      await loadAdminEvents()
     } else {
       el('moderation-message').textContent = data.message
       await Promise.all([loadAdminEvents(), loadEvents()])
@@ -559,7 +620,14 @@ async function downloadAdminPass(code, button) {
   }
 }
 
-el('approve-event').addEventListener('click', () => void adminChange('moderation', { status: 'published' }))
+function reviewDecision(status) {
+  const event = adminEvents.find(event => event.id === adminEvent)
+  if (event) void adminChange('moderation', { status, version: event.review_version })
+}
+el('approve-event').addEventListener('click', () => reviewDecision('published'))
+el('discard-edits').addEventListener('click', () => {
+  if (window.confirm('Discard the proposed edits and keep the current listing?')) reviewDecision('discarded')
+})
 el('admin-delete').addEventListener('click', () => {
   if (window.confirm('Delete this event? Registration and check-in will stop. Attendance records will be kept.')) {
     void adminChange('moderation', { status: 'deleted' })
@@ -568,7 +636,9 @@ el('admin-delete').addEventListener('click', () => {
 el('admin-restore').addEventListener('click', () => void adminChange('moderation', { status: 'restored' }))
 el('hide-event').addEventListener('click', () => void adminChange('moderation', { status: 'hidden' }))
 el('reset-organizer').addEventListener('click', () => {
-  if (window.confirm('Replace the chosen event’s organizer key? The previous key will stop working.')) {
+  const event = adminEvents.find(event => event.id === adminEvent)
+  if (!event) return
+  if (!event.has_organizer || window.confirm('Replace the chosen event’s organizer key? The previous key will stop working.')) {
     void adminChange('organizer-key', {})
   }
 })
@@ -625,11 +695,13 @@ async function loadCounts() {
     const status = { pending: 'Waiting for admin approval', published: 'Published', hidden: 'Hidden by admin' }
     const deleted = Boolean(data.deleted_at)
     el('organizer-status').textContent = deleted ? 'Deleted · Registration and check-in closed'
-      : status[data.status] + ' · Registration ' + (data.registration_open ? 'enabled' : 'closed')
+      : [status[data.status], data.draft && 'Edits waiting for review',
+        'Registration ' + (data.registration_open ? 'enabled' : 'closed')].filter(Boolean).join(' · ')
     for (const id of ['edit-event', 'toggle-registration', 'organizer-delete']) el(id).hidden = deleted
     if (deleted && editingEvent) stopEditing()
     el('published-event').hidden = deleted || data.status !== 'published'
-    void privatePoster('organizer-poster', data, 'organizer/poster', key)
+    const proposed = data.draft || data
+    void privatePoster('organizer-poster', { ...data, name: proposed.name, has_poster: proposed.has_poster }, 'organizer/poster', key)
     el('published-event').href = '#register/' + data.id
     el('toggle-registration').textContent = data.registration_open ? 'Close registration' : 'Reopen registration'
     el('organizer-counts').hidden = false
@@ -670,7 +742,7 @@ el('lock-counts').addEventListener('click', () => {
 el('edit-event').addEventListener('click', () => {
   if (!organizerEvent) return
   editingEvent = true
-  const event = organizerEvent
+  const event = organizerEvent.draft || organizerEvent
   el('remove-poster-label').hidden = !event.has_poster
   el('remove-poster').checked = false
   const values = {
@@ -818,12 +890,15 @@ el('event-form').addEventListener('submit', async event => {
 function showPage(moveFocus = false) {
   const showAdmin = ['#check-in', '#how-it-works'].includes(location.hash)
   const showOrganizer = location.hash === '#organizer'
+  const showPasses = location.hash === '#passes'
   const showRegistration = location.hash.startsWith('#register/')
   const selected = registrationEvent()
   el('check-in').hidden = !showAdmin
   el('organizer').hidden = !showOrganizer
   el('register').hidden = !showRegistration
-  el('events').hidden = showAdmin || showOrganizer || showRegistration
+  el('passes').hidden = !showPasses
+  el('events').hidden = showAdmin || showOrganizer || showRegistration || showPasses
+  if (showPasses) renderSavedPasses()
   if (showRegistration) {
     el('register-title').textContent = selected ? 'Register for ' + selected.name : 'Event unavailable'
     renderEventDetails(selected)
@@ -842,7 +917,7 @@ function showPage(moveFocus = false) {
   }
   if (location.hash === '#how-it-works') el('how-it-works').open = true
   if (moveFocus && location.hash !== '#how-it-works') {
-    el(showAdmin ? 'event' : showOrganizer ? 'organizer-title' : showRegistration ? 'register-title' : 'events-title').focus({ preventScroll: true })
+    el(showAdmin ? 'event' : showOrganizer ? 'organizer-title' : showRegistration ? 'register-title' : showPasses ? 'passes-title' : 'events-title').focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }
 }

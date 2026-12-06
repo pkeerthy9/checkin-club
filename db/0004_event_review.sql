@@ -1,0 +1,2 @@
+ALTER TABLE events ADD COLUMN review_draft TEXT;
+ALTER TABLE events ADD COLUMN review_version INTEGER NOT NULL DEFAULT 0;

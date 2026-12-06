@@ -15,7 +15,7 @@ await mkdir(directory, { recursive: true })
 const db = new DatabaseSync(directory + '/event.db')
 db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
 db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)')
-for (const [version, file] of ['0000_registrations.sql', '0001_events.sql', '0002_event_management.sql', '0003_event_posters.sql'].entries()) {
+for (const [version, file] of ['0000_registrations.sql', '0001_events.sql', '0002_event_management.sql', '0003_event_posters.sql', '0004_event_review.sql'].entries()) {
   const sql = await readFile('db/' + file, 'utf8')
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -61,7 +61,7 @@ createServer(async (req, res) => {
     const response = await handleApi(request, {
       query,
       isAdmin: expected.length === supplied.length && timingSafeEqual(expected, supplied),
-      event: process.env.EVENT_NAME || 'Campus Hackathon',
+      event: process.env.EVENT_NAME,
     })
     res.writeHead(response.status, Object.fromEntries(response.headers))
     res.end(Buffer.from(await response.arrayBuffer()))

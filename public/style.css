@@ -225,3 +225,11 @@ button:disabled { opacity: .62; cursor: default; }
 @media (max-width: 480px) {
   .event-card.has-poster { grid-template-columns: minmax(65px, 105px) minmax(0, 1fr); }
 }
+
+.saved-pass { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; }
+.saved-pass:hover { border-color: var(--pine); }
+.saved-pass strong { overflow-wrap: anywhere; }
+.review-queue { margin-bottom: 16px; }
+#review-list li { gap: 12px; }
+#draft-note { color: var(--muted); }
+@media (max-width: 480px) { .top-nav { gap: 10px; } }

@@ -29,7 +29,7 @@ export default {
     }
     try {
       const isAdmin = await hasAdminKey(request, env.ADMIN_KEY_SHA256)
-      return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME || 'Campus Hackathon' })
+      return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME })
     } catch (error) {
       console.error(error)
       return Response.json({ message: 'Server error. Try again.' }, {

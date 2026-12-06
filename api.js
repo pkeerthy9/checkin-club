@@ -104,12 +104,53 @@ function posterResponse(record) {
 
 const posterError = () => json(400, { message: 'Choose a valid poster image and try again.' })
 
+const reviewFields = ['name', 'event_date', 'event_time', 'time_zone', 'venue', 'description', 'contact']
+const reviewColumns = alias => `
+  ${alias}.review_version, json_remove(${alias}.review_draft, '$.poster') AS draft_details,
+  CASE WHEN json_type(${alias}.review_draft, '$.poster') IS NULL THEN ${alias}.poster IS NOT NULL
+    ELSE json_type(${alias}.review_draft, '$.poster') = 'text' END AS draft_has_poster
+`
+function withReview(row) {
+  const { draft_details, draft_has_poster, ...event } = row
+  if (!draft_details) return event
+  return { ...event, draft: { ...JSON.parse(draft_details), has_poster: draft_has_poster } }
+}
+
+async function reviewEvent(query, eventId, body) {
+  const row = await query.first(
+    'SELECT review_draft, review_version FROM events WHERE id = ? AND deleted_at IS NULL', eventId,
+  )
+  const stale = () => json(409, { message: 'The submission has changed. Refresh the review before continuing.' })
+  if (!row || (row.review_draft && body.version !== row.review_version)) return stale()
+  if (body.status === 'discarded') {
+    if (!row.review_draft) return stale()
+    const discarded = await query.first(`
+      UPDATE events SET review_draft = NULL, review_version = review_version + 1
+      WHERE id = ? AND review_version = ? AND deleted_at IS NULL RETURNING id
+    `, eventId, row.review_version)
+    return discarded ? json(200, { message: 'Pending edits discarded. The current listing was kept.' }) : stale()
+  }
+  const draft = row.review_draft && JSON.parse(row.review_draft)
+  const updated = draft ? await query.first(`
+    UPDATE events SET name = ?, event_date = ?, event_time = ?, time_zone = ?, venue = ?,
+      description = ?, contact = ?, poster = CASE WHEN ? THEN ? ELSE poster END,
+      poster_version = poster_version + ?, status = 'published', review_draft = NULL,
+      review_version = review_version + 1
+    WHERE id = ? AND review_version = ? AND deleted_at IS NULL RETURNING id
+  `, ...reviewFields.map(field => draft[field]), Number(Object.hasOwn(draft, 'poster')),
+  draft.poster ?? null, Number(Object.hasOwn(draft, 'poster')), eventId, row.review_version)
+    : await query.first(`
+      UPDATE events SET status = 'published' WHERE id = ? AND review_version = ? AND deleted_at IS NULL RETURNING id
+    `, eventId, row.review_version)
+  return updated ? json(200, { message: draft ? 'Changes approved and published.' : 'Event published.' }) : stale()
+}
+
 export async function handleApi(request, { query, isAdmin, event }) {
   const url = new URL(request.url)
   const path = url.pathname
   const method = request.method
   const eventId = url.searchParams.get('event') || defaultEventId
-  if (method === 'GET' && path === '/api/event') return json(200, { event })
+  if (method === 'GET' && path === '/api/event') return json(200, { event: event || 'Campus Hackathon' })
 
   if (method === 'GET' && path === '/api/events') {
     const events = await query.all(`
@@ -145,21 +186,25 @@ export async function handleApi(request, { query, isAdmin, event }) {
     const hash = await organizerHash(request)
     if (!hash) return json(401, { message: 'Enter your organizer key.' })
     if (method === 'GET' && path === '/api/organizer/poster') {
-      return posterResponse(await query.first('SELECT poster FROM events WHERE organizer_key_hash = ?', hash))
+      return posterResponse(await query.first(`
+        SELECT CASE WHEN json_type(review_draft, '$.poster') IS NULL THEN poster
+          ELSE json_extract(review_draft, '$.poster') END AS poster
+        FROM events WHERE organizer_key_hash = ?
+      `, hash))
     }
     if (method === 'GET' && path === '/api/organizer/counts') {
       const totals = await query.first(`
         SELECT ${eventColumns.split(', ').map(column => 'e.' + column).join(', ')},
-               e.poster IS NOT NULL AS has_poster, COUNT(r.code) AS registered, COUNT(r.checked_in_at) AS checkedIn
+               e.poster IS NOT NULL AS has_poster, ${reviewColumns('e')}, COUNT(r.code) AS registered, COUNT(r.checked_in_at) AS checkedIn
         FROM events e LEFT JOIN registrations r ON r.event_id = e.id
         WHERE e.organizer_key_hash = ? GROUP BY e.id
       `, hash)
       if (!totals) return json(401, { message: 'This organizer key is invalid.' })
-      return json(200, totals)
+      return json(200, withReview(totals))
     }
     if (method === 'POST' && path === '/api/organizer/event') {
       const body = await readBody(request, eventBodyLimit)
-      const owned = await query.first('SELECT id, deleted_at FROM events WHERE organizer_key_hash = ?', hash)
+      const owned = await query.first('SELECT id, deleted_at, review_draft, review_version FROM events WHERE organizer_key_hash = ?', hash)
       if (!owned) return json(401, { message: 'This organizer key is invalid.' })
       if (owned.deleted_at) return json(409, { message: 'This event has been deleted.' })
       if (body?.deleteEvent === true) {
@@ -180,15 +225,16 @@ export async function handleApi(request, { query, isAdmin, event }) {
       const poster = eventPoster(body?.poster)
       if (!details) return json(400, { message: eventInstructions })
       if (poster === false) return posterError()
+      const oldDraft = owned.review_draft && JSON.parse(owned.review_draft)
+      const draft = Object.fromEntries(reviewFields.map((name, index) => [name, details[index]]))
+      if (poster !== undefined) draft.poster = poster
+      else if (oldDraft && Object.hasOwn(oldDraft, 'poster')) draft.poster = oldDraft.poster
       const updated = await query.first(`
-        UPDATE events SET name = ?, event_date = ?, event_time = ?, time_zone = ?, venue = ?,
-          description = ?, contact = ?, status = 'pending',
-          poster = CASE WHEN ? THEN ? ELSE poster END,
-          poster_version = poster_version + ?
-        WHERE organizer_key_hash = ? AND deleted_at IS NULL RETURNING id
-      `, ...details, Number(poster !== undefined), poster ?? null, Number(poster !== undefined), hash)
+        UPDATE events SET review_draft = ?, review_version = review_version + 1
+        WHERE organizer_key_hash = ? AND review_version = ? AND deleted_at IS NULL RETURNING id
+      `, JSON.stringify(draft), hash, owned.review_version)
       return updated ? json(200, { message: 'Changes submitted for admin review.' })
-        : json(401, { message: 'This organizer key is invalid.' })
+        : json(409, { message: 'The submission has changed. Refresh and try again.' })
     }
   }
 
@@ -216,18 +262,24 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (!isAdmin) return json(401, { message: 'Admin access is required.' })
 
   if (method === 'GET' && path === '/api/admin/events') {
-    const events = await query.all(`SELECT ${eventColumns}, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster FROM events ${eventOrder}`)
-    return json(200, { events: events.map(row => publicEvent(row, event)) })
+    const events = await query.all(`SELECT ${eventColumns}, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster,
+      ${reviewColumns('e')} FROM events e ${eventOrder}`)
+    return json(200, { events: events.map(row => withReview(publicEvent(row, event))) })
   }
 
   if (method === 'GET' && path === '/api/admin/poster') {
-    return posterResponse(await query.first('SELECT poster FROM events WHERE id = ?', eventId))
+    return posterResponse(await query.first(`
+      SELECT CASE WHEN ? AND json_type(review_draft, '$.poster') IS NOT NULL
+        THEN json_extract(review_draft, '$.poster') ELSE poster END AS poster
+      FROM events WHERE id = ?
+    `, Number(url.searchParams.get('draft') === '1'), eventId))
   }
 
   if (method === 'POST' && path === '/api/admin/moderation') {
-    const status = field((await readBody(request))?.status)
+    const body = await readBody(request)
+    const status = field(body?.status)
+    if (status === 'published' || status === 'discarded') return reviewEvent(query, eventId, body)
     const actions = new Map([
-      ['published', ["UPDATE events SET status = 'published' WHERE id = ? AND deleted_at IS NULL RETURNING id", 'Event published.']],
       ['hidden', ["UPDATE events SET status = 'hidden' WHERE id = ? AND deleted_at IS NULL RETURNING id", 'Event hidden from the public list.']],
       ['deleted', ['UPDATE events SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING id', 'Event deleted. You can restore it here.']],
       ['restored', ["UPDATE events SET deleted_at = NULL, status = 'hidden' WHERE id = ? AND deleted_at IS NOT NULL RETURNING id", 'Event restored as hidden. Approve it to publish again.']],
@@ -243,9 +295,9 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (method === 'POST' && path === '/api/admin/organizer-key') {
     const key = newKey()
     const updated = await query.first(`
-      UPDATE events SET organizer_key_hash = ? WHERE id = ? AND organizer_key_hash IS NOT NULL AND deleted_at IS NULL RETURNING id
+      UPDATE events SET organizer_key_hash = ? WHERE id = ? AND deleted_at IS NULL RETURNING id
     `, await keyHash(key), eventId)
-    if (!updated) return json(404, { message: 'No organizer key is assigned to this event.' })
+    if (!updated) return json(404, { message: 'This event is unavailable.' })
     return json(200, { organizerKey: key })
   }
 
