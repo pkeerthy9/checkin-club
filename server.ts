@@ -15,7 +15,7 @@ await mkdir(directory, { recursive: true })
 const db = new DatabaseSync(directory + '/event.db')
 db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
 db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)')
-for (const [version, file] of ['0000_registrations.sql', '0001_events.sql'].entries()) {
+for (const [version, file] of ['0000_registrations.sql', '0001_events.sql', '0002_event_management.sql'].entries()) {
   const sql = await readFile('db/' + file, 'utf8')
   db.exec('BEGIN IMMEDIATE')
   try {

@@ -2,8 +2,25 @@ const el = id => document.getElementById(id)
 const video = el('video')
 const canvas = document.createElement('canvas')
 const context = canvas.getContext('2d', { willReadFrequently: true })
-let adminKey = ''
-let organizerKey = ''
+function readStored(storage, key) {
+  try { return JSON.parse(storage.getItem(key)) } catch { return null }
+}
+function saveStored(storage, key, value) {
+  try {
+    if (value === null) storage.removeItem(key)
+    else storage.setItem(key, JSON.stringify(value))
+  } catch { /* The current page still works when storage is disabled. */ }
+}
+const adminSessionKey = 'checkin-admin-session'
+const organizerSessionKey = 'checkin-organizer-session'
+const passStorageKey = id => 'checkin-pass-' + id
+
+let adminKey = readStored(sessionStorage, adminSessionKey) || ''
+let organizerKey = readStored(sessionStorage, organizerSessionKey) || ''
+let organizerEvent = null
+let editingEvent = false
+let adminEvents = []
+let adminChangingEvent = false
 let adminEvent = ''
 let deskVersion = 0
 let events = []
@@ -14,6 +31,8 @@ let busy = false
 let cameraPending = false
 let frame = 0
 let lastScan = 0
+let visibleCode = ''
+let visibleAt = 0
 
 function feedback(message, error = false) {
   el('feedback').textContent = message
@@ -22,7 +41,7 @@ function feedback(message, error = false) {
 
 function api(path, options = {}) {
   const headers = { ...options.headers }
-  if (adminKey && /^(attendees|check-in)\?/.test(path)) headers.Authorization = 'Bearer ' + adminKey
+  if (adminKey && /^(attendees|check-in)\?|^admin\//.test(path)) headers.Authorization = 'Bearer ' + adminKey
   return fetch('/api/' + path, { ...options, headers })
 }
 
@@ -41,7 +60,15 @@ function renderRoster() {
     const badge = document.createElement('span')
     badge.className = person.checked_in_at ? 'badge arrived' : 'badge'
     badge.textContent = person.checked_in_at ? 'Checked in' : 'Expected'
-    row.append(details, badge)
+    const actions = document.createElement('div')
+    actions.className = 'roster-actions'
+    const pass = document.createElement('button')
+    pass.type = 'button'
+    pass.textContent = 'Download pass'
+    pass.setAttribute('aria-label', 'Download pass for ' + person.name)
+    pass.addEventListener('click', () => void downloadAdminPass(person.code, pass))
+    actions.append(badge, pass)
+    row.append(details, actions)
     return row
   }))
   if (!rows.length) {
@@ -53,6 +80,8 @@ function renderRoster() {
 
 function lockDesk() {
   adminKey = ''
+  saveStored(sessionStorage, adminSessionKey, null)
+  clearReplacementKey()
   deskVersion++
   stopCamera()
   roster = []
@@ -77,6 +106,7 @@ async function refresh() {
     if (!response.ok) throw new Error('Roster unavailable')
     const data = await response.json()
     if (version !== deskVersion) return false
+    const rosterChanged = JSON.stringify(roster) !== JSON.stringify(data.attendees)
     roster = data.attendees
     const arrived = roster.filter(person => person.checked_in_at).length
     el('total').textContent = roster.length
@@ -85,7 +115,7 @@ async function refresh() {
     el('access').hidden = true
     el('desk').hidden = false
     el('connection').hidden = true
-    renderRoster()
+    if (rosterChanged || !el('attendees').children.length) renderRoster()
     return true
   } catch {
     if (version !== deskVersion) return false
@@ -132,9 +162,13 @@ function scanFrame(time) {
     lastScan = time
     const code = decode(video, video.videoWidth, video.videoHeight)
     if (code) {
-      stopCamera()
-      void submitCode(code)
-      return
+      if (!busy && code !== visibleCode) {
+        visibleCode = code
+        void submitCode(code)
+      }
+      if (code === visibleCode) visibleAt = time
+    } else if (time - visibleAt > 550) {
+      visibleCode = ''
     }
   }
   frame = requestAnimationFrame(scanFrame)
@@ -142,6 +176,7 @@ function scanFrame(time) {
 
 function stopCamera() {
   cancelAnimationFrame(frame)
+  visibleCode = ''
   video.srcObject?.getTracks().forEach(track => track.stop())
   video.srcObject = null
   video.hidden = true
@@ -170,7 +205,7 @@ el('camera').addEventListener('click', async () => {
     el('scan-placeholder').hidden = true
     el('camera').textContent = 'Stop camera'
     await video.play()
-    feedback('Point the camera at a pass.')
+    feedback('Point the camera at a pass, then move it away before scanning the next one.')
     frame = requestAnimationFrame(scanFrame)
   } catch {
     stopCamera()
@@ -214,7 +249,8 @@ el('access').addEventListener('submit', async event => {
   event.preventDefault()
   adminKey = el('key').value.trim()
   deskVersion++
-  if (await refresh()) {
+  if (await loadAdminEvents() && await refresh()) {
+    if (el('remember-admin').checked) saveStored(sessionStorage, adminSessionKey, adminKey)
     el('key').value = ''
     el('access-message').textContent = ''
   } else {
@@ -232,15 +268,55 @@ function registrationEvent() {
   return events.find(event => '#register/' + event.id === location.hash)
 }
 
+function qrFile(qr) {
+  return URL.createObjectURL(new Blob([qr], { type: 'image/svg+xml' }))
+}
+
 function renderPass(event, focus = false) {
-  const pass = passes.get(event?.id)
-  el('registration').hidden = !event || Boolean(pass)
+  const id = location.hash.slice('#register/'.length)
+  let pass = passes.get(id)
+  if (!pass) {
+    const saved = readStored(localStorage, passStorageKey(id))
+    if (saved?.qr && saved?.code) {
+      pass = { ...saved, imageUrl: qrFile(saved.qr) }
+      passes.set(id, pass)
+    }
+  }
+  el('registration').hidden = !event?.registration_open || Boolean(pass)
   el('pass').hidden = !pass
   if (!pass) return
+  if (!event) el('register-title').textContent = pass.eventName
   el('pass-image').src = pass.imageUrl
   el('pass-download').href = pass.imageUrl
   el('pass-code').textContent = pass.code
   if (focus) el('pass-title').focus()
+}
+
+el('forget-pass').addEventListener('click', () => {
+  const id = location.hash.slice('#register/'.length)
+  const pass = passes.get(id)
+  if (pass) URL.revokeObjectURL(pass.imageUrl)
+  passes.delete(id)
+  saveStored(localStorage, passStorageKey(id), null)
+  renderPass(registrationEvent())
+})
+
+function eventSchedule(event) {
+  if (!event.event_date) return ''
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+    .format(new Date(event.event_date + 'T00:00:00Z'))
+  return [date, event.event_time && event.event_time + ' ' + event.time_zone].filter(Boolean).join(' · ')
+}
+
+function renderEventDetails(event) {
+  el('event-details').hidden = !event
+  if (!event) return
+  el('detail-schedule').textContent = eventSchedule(event)
+  el('detail-venue').textContent = event.venue
+  el('detail-description').textContent = event.description
+  el('detail-contact').hidden = !event.contact
+  el('detail-contact').href = 'mailto:' + encodeURIComponent(event.contact)
+  el('registration-closed').hidden = Boolean(event.registration_open)
 }
 
 el('registration').addEventListener('submit', async event => {
@@ -262,11 +338,12 @@ el('registration').addEventListener('submit', async event => {
       el('registration-error').textContent = result.message
       return
     }
-    const imageUrl = URL.createObjectURL(new Blob([result.qr], { type: 'image/svg+xml' }))
-    passes.set(selected.id, { imageUrl, code: result.code })
+    const saved = { code: result.code, qr: result.qr, eventName: selected.name }
+    saveStored(localStorage, passStorageKey(selected.id), saved)
+    passes.set(selected.id, { ...saved, imageUrl: qrFile(result.qr) })
     form.reset()
     const current = registrationEvent()
-    renderPass(current, current?.id === selected.id)
+    if (location.hash.startsWith('#register/')) renderPass(current, current?.id === selected.id)
   } catch {
     el('registration-error').textContent = 'Could not complete registration. Check your connection and try again.'
   } finally {
@@ -288,19 +365,14 @@ function renderEvents() {
     const name = document.createElement('strong')
     name.textContent = event.name
     const date = document.createElement('small')
-    date.textContent = event.event_date
-      ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(event.event_date + 'T00:00:00Z'))
-      : 'Participant registration'
+    date.textContent = [eventSchedule(event), event.venue].filter(Boolean).join(' · ') || 'Participant registration'
     const action = document.createElement('span')
     action.className = 'button event-action'
-    action.textContent = 'Register'
+    action.textContent = event.registration_open ? 'View & register' : 'View event'
     details.append(name, date)
     card.append(icon, details, action)
     return card
   }))
-  if (!events.some(event => event.id === adminEvent)) adminEvent = events[0]?.id || ''
-  el('admin-event').replaceChildren(...events.map(event => new Option(event.name, event.id)))
-  el('admin-event').value = adminEvent
 }
 
 async function loadEvents() {
@@ -315,8 +387,131 @@ async function loadEvents() {
   }
 }
 
+function clearReplacementKey() {
+  el('replacement-key').value = ''
+  el('replacement-key').hidden = true
+  el('replacement-label').hidden = true
+}
+
+function showModeration() {
+  const event = adminEvents.find(event => event.id === adminEvent)
+  if (!event) return
+  el('moderation-details').textContent = [
+    event.status[0].toUpperCase() + event.status.slice(1),
+    event.name, eventSchedule(event), event.venue, event.description, event.contact,
+  ].filter(Boolean).join('\n')
+  el('approve-event').disabled = adminChangingEvent || event.status === 'published'
+  el('hide-event').disabled = adminChangingEvent || event.status === 'hidden'
+  el('reset-organizer').disabled = adminChangingEvent || !event.has_organizer
+}
+
+async function loadAdminEvents() {
+  const key = adminKey
+  try {
+    const response = await api('admin/events')
+    if (key !== adminKey) return false
+    if (response.status === 401) {
+      lockDesk()
+      return false
+    }
+    if (!response.ok) throw new Error('Admin events unavailable')
+    const nextEvents = (await response.json()).events
+    if (key !== adminKey) return false
+    if (JSON.stringify(nextEvents) === JSON.stringify(adminEvents)) return true
+    adminEvents = nextEvents
+    if (!adminEvents.some(event => event.id === adminEvent)) adminEvent = adminEvents[0]?.id || ''
+    el('admin-event').replaceChildren(...adminEvents.map(event => new Option(event.name + ' (' + event.status + ')', event.id)))
+    el('admin-event').value = adminEvent
+    showModeration()
+    return true
+  } catch {
+    if (key !== adminKey) return false
+    if (el('desk').hidden) {
+      el('access').hidden = false
+      el('connection').hidden = false
+      el('connection').textContent = 'Could not load the admin desk. Try again.'
+    } else {
+      el('moderation-message').textContent = 'Could not refresh events.'
+    }
+    return false
+  }
+}
+
+async function adminChange(action, body) {
+  if (adminChangingEvent) return
+  adminChangingEvent = true
+  showModeration()
+  const id = adminEvent
+  const version = deskVersion
+  el('moderation-message').textContent = ''
+  try {
+    const response = await api('admin/' + action + eventQuery(id), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await response.json()
+    if (version !== deskVersion) return
+    if (response.status === 401) return lockDesk()
+    if (!response.ok) {
+      el('moderation-message').textContent = data.message
+      return
+    }
+    if (data.organizerKey) {
+      el('replacement-key').value = data.organizerKey
+      el('replacement-key').hidden = false
+      el('replacement-label').hidden = false
+      el('moderation-message').textContent = 'Share the replacement key privately with the verified organizer.'
+    } else {
+      el('moderation-message').textContent = data.message
+      await Promise.all([loadAdminEvents(), loadEvents()])
+    }
+  } catch {
+    if (version === deskVersion) el('moderation-message').textContent = 'Could not update the event. Try again.'
+  } finally {
+    adminChangingEvent = false
+    showModeration()
+  }
+}
+
+async function downloadAdminPass(code, button) {
+  const version = deskVersion
+  button.disabled = true
+  try {
+    const response = await api('admin/pass' + eventQuery(adminEvent), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    const data = await response.json()
+    if (version !== deskVersion) return
+    if (!response.ok) return feedback(data.message, true)
+    const link = document.createElement('a')
+    link.href = qrFile(data.qr)
+    link.download = 'hackathon-pass.svg'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 3000)
+    feedback('Pass ready to share privately with the verified participant.')
+  } catch {
+    if (version === deskVersion) feedback('Could not download the pass.', true)
+  } finally {
+    button.disabled = false
+  }
+}
+
+el('approve-event').addEventListener('click', () => void adminChange('moderation', { status: 'published' }))
+el('hide-event').addEventListener('click', () => void adminChange('moderation', { status: 'hidden' }))
+el('reset-organizer').addEventListener('click', () => {
+  if (window.confirm('Replace the chosen event’s organizer key? The previous key will stop working.')) {
+    void adminChange('organizer-key', {})
+  }
+})
+
 el('admin-event').addEventListener('change', () => {
   adminEvent = el('admin-event').value
+  clearReplacementKey()
+  el('moderation-message').textContent = ''
+  showModeration()
   deskVersion++
   stopCamera()
   roster = []
@@ -326,6 +521,17 @@ el('admin-event').addEventListener('change', () => {
   void refresh()
 })
 
+function setOrganizerKey(key) {
+  organizerKey = key
+  saveStored(sessionStorage, organizerSessionKey, key || null)
+}
+
+function showOrganizerKey() {
+  el('issued-key').value = organizerKey
+  el('organizer-access-key').hidden = !organizerKey
+  el('download-organizer-key').href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(organizerKey)
+}
+
 async function loadCounts() {
   const key = organizerKey
   if (!key) return
@@ -334,62 +540,130 @@ async function loadCounts() {
     const data = await response.json()
     if (key !== organizerKey) return
     if (!response.ok) {
-      el('organizer-counts').hidden = true
+      if (response.status === 401) {
+        setOrganizerKey('')
+        organizerEvent = null
+        el('organizer-counts').hidden = true
+        showOrganizerKey()
+        stopEditing()
+      }
       el('counts-message').textContent = data.message
-      organizerKey = ''
       return
     }
+    organizerEvent = data
     el('counts-message').textContent = ''
     el('counts-event').textContent = data.name
     el('organizer-registered').textContent = data.registered
     el('organizer-arrived').textContent = data.checkedIn
+    const status = { pending: 'Waiting for admin approval', published: 'Published', hidden: 'Hidden by admin' }
+    el('organizer-status').textContent = status[data.status] + ' · Registration ' + (data.registration_open ? 'enabled' : 'closed')
+    el('published-event').hidden = data.status !== 'published'
+    el('published-event').href = '#register/' + data.id
+    el('toggle-registration').textContent = data.registration_open ? 'Close registration' : 'Reopen registration'
     el('organizer-counts').hidden = false
   } catch {
     if (key === organizerKey) el('counts-message').textContent = 'Could not load totals. Try again.'
   }
 }
 
+function stopEditing() {
+  editingEvent = false
+  el('event-form').reset()
+  el('program-zone').value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  el('event-form-title').textContent = 'Submit an event'
+  el('event-submit').textContent = 'Submit for review'
+  el('cancel-edit').hidden = true
+}
+
 el('counts-form').addEventListener('submit', event => {
   event.preventDefault()
-  organizerKey = el('organizer-key').value.trim()
+  if (editingEvent) stopEditing()
+  setOrganizerKey(el('organizer-key').value.trim())
   el('organizer-key').value = ''
   el('organizer-counts').hidden = true
+  showOrganizerKey()
   void loadCounts()
 })
 el('lock-counts').addEventListener('click', () => {
-  organizerKey = ''
+  setOrganizerKey('')
+  organizerEvent = null
   el('organizer-counts').hidden = true
-  el('organizer-access-key').hidden = true
-  el('issued-key').value = ''
+  showOrganizerKey()
+  if (editingEvent) stopEditing()
   el('organizer-key').focus()
+})
+
+el('edit-event').addEventListener('click', () => {
+  if (!organizerEvent) return
+  editingEvent = true
+  const event = organizerEvent
+  const values = {
+    name: event.name, eventDate: event.event_date, eventTime: event.event_time,
+    timeZone: event.time_zone, venue: event.venue, description: event.description, contact: event.contact,
+  }
+  for (const [name, value] of Object.entries(values)) {
+    el('event-form').elements.namedItem(name).value = value || ''
+  }
+  el('event-form-title').textContent = 'Edit your event'
+  el('event-submit').textContent = 'Submit changes for review'
+  el('cancel-edit').hidden = false
+  el('event-result').textContent = ''
+  el('program-name').focus()
+})
+el('cancel-edit').addEventListener('click', stopEditing)
+
+async function saveOrganizerEvent(body) {
+  return api('organizer/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + organizerKey },
+    body: JSON.stringify(body),
+  })
+}
+
+el('toggle-registration').addEventListener('click', async event => {
+  if (!organizerEvent) return
+  const button = event.currentTarget
+  button.disabled = true
+  try {
+    const response = await saveOrganizerEvent({ registrationOpen: !organizerEvent.registration_open })
+    const result = await response.json()
+    await Promise.all([loadEvents(), loadCounts()])
+    el('counts-message').textContent = result.message
+  } catch {
+    el('counts-message').textContent = 'Could not update registration. Try again.'
+  } finally {
+    button.disabled = false
+  }
 })
 
 el('event-form').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
-  const button = form.querySelector('button')
+  const button = el('event-submit')
+  const wasEditing = editingEvent
   button.disabled = true
   el('event-result').textContent = ''
   try {
-    const response = await api('events', {
+    const body = Object.fromEntries(new FormData(form))
+    const response = wasEditing ? await saveOrganizerEvent(body) : await api('events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      body: JSON.stringify(body),
     })
     const result = await response.json()
     if (!response.ok) {
       el('event-result').textContent = result.message
       return
     }
-    form.reset()
-    organizerKey = result.organizerKey
-    el('issued-key').value = organizerKey
-    el('published-event').href = '#register/' + result.event.id
-    el('event-result').textContent = 'Your event is open for registration.'
-    el('organizer-access-key').hidden = false
+    stopEditing()
+    if (result.organizerKey) {
+      setOrganizerKey(result.organizerKey)
+      showOrganizerKey()
+    }
+    el('event-result').textContent = wasEditing ? result.message : 'Your event is waiting for admin approval.'
     await Promise.all([loadEvents(), loadCounts()])
   } catch {
-    el('event-result').textContent = 'Could not publish the event. Try again.'
+    el('event-result').textContent = 'Could not save the event. Try again.'
   } finally {
     button.disabled = false
   }
@@ -406,16 +680,20 @@ function showPage(moveFocus = false) {
   el('events').hidden = showAdmin || showOrganizer || showRegistration
   if (showRegistration) {
     el('register-title').textContent = selected ? 'Register for ' + selected.name : 'Event unavailable'
+    renderEventDetails(selected)
     renderPass(selected)
   }
 
-  if (showAdmin && adminKey) void refresh()
+  if (showAdmin && adminKey) void loadAdminEvents().then(ready => ready && refresh())
   else if (showAdmin) lockDesk()
   else {
     deskVersion++
     stopCamera()
   }
-  if (showOrganizer && organizerKey) void loadCounts()
+  if (showOrganizer && organizerKey) {
+    showOrganizerKey()
+    void loadCounts()
+  }
   if (location.hash === '#how-it-works') el('how-it-works').open = true
   if (moveFocus && location.hash !== '#how-it-works') {
     el(showAdmin ? 'event' : showOrganizer ? 'organizer-title' : showRegistration ? 'register-title' : 'events-title').focus({ preventScroll: true })
@@ -429,4 +707,9 @@ setInterval(() => {
   if (!el('check-in').hidden && !el('desk').hidden) void refresh()
   if (!el('organizer').hidden && organizerKey) void loadCounts()
 }, 3000)
+el('program-zone').value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+el('remember-admin').checked = Boolean(adminKey)
+setInterval(() => {
+  if (!el('check-in').hidden && !el('desk').hidden) void loadAdminEvents()
+}, 15000)
 void loadEvents().then(() => showPage())

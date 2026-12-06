@@ -33,24 +33,34 @@
     <div class="intro">
       <div class="intro-content">
         <h1 id="organizer-title" tabindex="-1">Organizer</h1>
-        <p>Publish your event and track how many participants register.</p>
+        <p>Submit an event for review and track registration and check-in totals.</p>
       </div>
       <div class="orbit" aria-hidden="true"></div>
     </div>
     <div class="grid organizer-grid">
       <form id="event-form" class="card">
-        <h2>Publish an event</h2>
+        <h2 id="event-form-title">Submit an event</h2>
         <label for="program-name">Event name</label>
         <input id="program-name" name="name" maxlength="100" required>
         <label for="program-date">Event date</label>
         <input id="program-date" name="eventDate" type="date" required>
-        <button>Publish event</button>
+        <label for="program-time">Start time</label>
+        <input id="program-time" name="eventTime" type="time" required>
+        <label for="program-zone">Time zone</label>
+        <input id="program-zone" name="timeZone" maxlength="80" placeholder="Asia/Kolkata" required>
+        <label for="program-venue">Venue or online meeting details</label>
+        <input id="program-venue" name="venue" maxlength="200" required>
+        <label for="program-description">Event description</label>
+        <textarea id="program-description" name="description" rows="4" maxlength="1200" required></textarea>
+        <label for="program-contact">Public contact email</label>
+        <input id="program-contact" name="contact" type="email" maxlength="254" required>
+        <div class="inputs"><button id="event-submit">Submit for review</button><button type="button" id="cancel-edit" hidden>Cancel editing</button></div>
         <p id="event-result" role="status"></p>
         <div id="organizer-access-key" hidden>
           <label for="issued-key">Your organizer key</label>
           <input id="issued-key" readonly autocomplete="off" spellcheck="false">
           <p class="muted">Save this key now. Use it to reopen this event’s totals.</p>
-          <a id="published-event">Open public registration</a>
+          <a id="download-organizer-key" download="organizer-key.txt">Download key</a>
         </div>
       </form>
       <section class="card">
@@ -66,7 +76,13 @@
             <div><dt>Registered</dt><dd id="organizer-registered"></dd></div>
             <div><dt>Checked in</dt><dd id="organizer-arrived"></dd></div>
           </dl>
-          <button id="lock-counts" type="button">Lock totals</button>
+          <p id="organizer-status"></p>
+          <p><a id="published-event" hidden>Open public registration</a></p>
+          <div class="inputs">
+            <button id="edit-event" type="button">Edit event</button>
+            <button id="toggle-registration" type="button">Close registration</button>
+            <button id="lock-counts" type="button">Lock totals</button>
+          </div>
         </section>
       </section>
     </div>
@@ -80,6 +96,14 @@
       </div>
       <div class="orbit" aria-hidden="true"></div>
     </div>
+    <section id="event-details" class="card registration" hidden>
+      <h2>Event details</h2>
+      <p id="detail-schedule"></p>
+      <p id="detail-venue"></p>
+      <p id="detail-description"></p>
+      <a id="detail-contact" hidden>Contact the organizer</a>
+      <p id="registration-closed" hidden>Registration is closed for this event.</p>
+    </section>
     <form id="registration" class="card registration">
       <label for="participant-name">Full name</label>
       <input id="participant-name" name="name" autocomplete="name" maxlength="100" required>
@@ -93,10 +117,11 @@
     </form>
     <section id="pass" class="card registration pass" aria-labelledby="pass-title" hidden>
       <h2 id="pass-title" tabindex="-1">You’re registered</h2>
-      <p>Save this pass and show it at the door.</p>
+      <p>Download this pass for check-in. You can also reopen this event on the same browser to find your saved pass.</p>
       <img id="pass-image" width="240" height="240" alt="Your check-in QR code">
       <p>Pass code <code id="pass-code"></code></p>
       <a id="pass-download" class="button" download="hackathon-pass.svg">Download QR pass</a>
+      <button type="button" id="forget-pass">Remove from this browser</button>
     </section>
   </section>
   <div id="check-in" hidden>
@@ -110,7 +135,8 @@
   </section>
   <form id="access" class="card registration" hidden>
     <label for="key">Admin access key</label>
-    <div class="inputs"><input id="key" type="password" autocomplete="off" required><button>Unlock desk</button></div>
+    <div class="inputs"><input id="key" type="password" autocomplete="current-password" required><button>Unlock desk</button></div>
+    <label class="remember"><input id="remember-admin" type="checkbox"> Keep the desk unlocked in this tab</label>
     <p id="access-message" role="status"></p>
   </form>
   <p id="connection" role="status" hidden></p>
@@ -119,6 +145,18 @@
       <div><label for="admin-event">Event</label><select id="admin-event"></select></div>
       <button type="button" id="lock-desk">Lock admin desk</button>
     </div>
+    <section class="card moderation">
+      <h2>Event approval</h2>
+      <p id="moderation-details"></p>
+      <div class="inputs">
+        <button id="approve-event" type="button">Approve and publish</button>
+        <button id="hide-event" type="button">Hide event</button>
+        <button id="reset-organizer" type="button">Replace organizer key</button>
+      </div>
+      <p id="moderation-message" role="status"></p>
+      <label id="replacement-label" for="replacement-key" hidden>Replacement organizer key</label>
+      <input id="replacement-key" readonly hidden>
+    </section>
     <section class="stats" aria-label="Attendance">
       <div class="card"><span>Registered</span><strong id="total">—</strong></div>
       <div class="card"><span>Checked in</span><strong id="arrived">—</strong></div>

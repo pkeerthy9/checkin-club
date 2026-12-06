@@ -202,3 +202,14 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 .admin-controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; justify-content: space-between; margin-bottom: 16px; }
 .admin-controls select { max-width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: white; padding: 8px 10px; font: inherit; }
 @media (max-width: 720px) { .organizer-grid { grid-template-columns: 1fr; } }
+
+#event-form textarea { display: block; width: 100%; margin-bottom: 12px; border: 1px solid #b9c9bb; border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
+.remember { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.remember input { flex: none; min-height: auto; }
+#event-list .event-info, #detail-description, #moderation-details { overflow-wrap: anywhere; }
+#detail-description, #moderation-details { white-space: pre-line; }
+.moderation { margin-bottom: 16px; }
+#replacement-key { width: 100%; }
+#registration-closed { font-weight: 650; }
+.roster-actions { display: flex; align-items: center; justify-content: end; gap: 8px; flex-wrap: wrap; }
+.roster-actions button { font-size: .85rem; }
