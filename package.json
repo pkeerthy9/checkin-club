@@ -7,13 +7,16 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server.ts"
+    "start": "node server.ts",
+    "build:worker": "node sites/build.mjs",
+    "deploy:worker": "wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
   "dependencies": {
     "jsqr": "1.4.0",
     "qrcode": "1.5.4"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "wrangler": "4.171.0"
   }
 }

@@ -1,0 +1,18 @@
+{
+  "name": "checkin-club",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "build": {
+    "command": "npm run build:worker"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "checkin-club",
+      "database_id": "bd1e5ea9-f5b9-4c03-8512-99adf203f7f7",
+      "migrations_dir": "db"
+    }
+  ]
+}

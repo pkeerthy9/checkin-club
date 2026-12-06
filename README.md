@@ -22,9 +22,21 @@ npm start
 
 Open http://localhost:3000. Use the generated key from your own terminal environment to unlock **Admin**. Set `EVENT_NAME` to customize the event name. SQLite uses `data/event.db` by default. Set `DATA_DIR` to a persistent directory for deployment. New events start with an empty roster. Upgrading the original single-event version preserves existing registrations under Campus Hackathon. Camera scanning requires localhost or HTTPS.
 
-## Hosted app
+## Deploy to Cloudflare Workers
 
-The Sites deployment uses D1 and a private admin key. Generate a random 64-character hexadecimal key and store its SHA-256 digest as the secret runtime variable `ADMIN_KEY_SHA256`. Hash the key text without a trailing newline. Keep the original key private and use it on the Admin page. Only requests with the correct key can access the roster or record check-ins. Local startup uses `ADMIN_KEY` directly.
+The repository includes a Wrangler configuration for the `checkin-club` Worker and a D1 binding named `DB`. For your own deployment, update the database name and ID in [wrangler.jsonc](wrangler.jsonc).
+
+Connect this repository to the Worker with Cloudflare's [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/) and set its production branch to `main`. Use `npm run deploy:worker` as the deploy command. It applies pending D1 migrations before deploying. The build credential needs Workers deployment and D1 write access. The Wrangler configuration builds the Worker during deployment.
+
+For deployment from an authenticated local terminal, use:
+
+```sh
+npm ci
+npx wrangler login
+npm run deploy:worker
+```
+
+Generate a random 64-character hexadecimal admin key and add the SHA-256 hash of that key as the runtime secret `ADMIN_KEY_SHA256` under the Worker's **Settings → Variables and Secrets**. Hash the key text without a trailing newline. Keep the original key private and enter it on the Admin page. Only requests with the correct key can access the roster or record check-ins. Local Node.js startup uses `ADMIN_KEY` directly.
 
 ## Duplicate scans
 
