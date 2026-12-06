@@ -1,35 +1,23 @@
 # Hackathon Check-in
 
-A single-event check-in desk for volunteers. Scan a QR pass, upload its image, or search for an attendee and enter their pass code. The attendance totals refresh across desks every three seconds.
+Participants select an event, register with their name and email, and get a unique QR pass on screen. They can download it immediately. The app does not send email. The organizer sees the private roster and scans passes, uploads QR images, or enters pass codes manually.
 
-## Public demo
+## Run locally
 
-[Try Hackathon Check-in](https://hackathon-check-in-demo.poisedstoat256.chatgpt.site). Download and upload the sample QR, try a duplicate, or reset the demo. The hosted sample roster is stored in your browser. Run this repository to try the TypeScript and SQLite backend across devices.
-
-## Run the demo
-
-Install Node.js 24 or newer, then run:
+Use Node.js 24 or newer.
 
 ```sh
 npm ci
+export ADMIN_KEY="$(openssl rand -hex 32)"
 npm start
 ```
 
-Open http://localhost:3000. Download the sample QR and upload it to check in the demo attendee. Try the same pass again to see the duplicate response. Camera scanning requires localhost or HTTPS and permission to use the camera.
+Open http://localhost:3000. Use the generated key from your own terminal environment to unlock **Admin**. Set `EVENT_NAME` to customize the event name. SQLite uses `data/event.db` by default. Set `DATA_DIR` to a persistent directory for deployment. The roster begins empty and grows through registration. Camera scanning requires localhost or HTTPS.
 
-## Set up an event
+## Hosted app
 
-Create a private JSON file containing an array of attendees. Each attendee needs `code`, `name`, and `team` fields. Use a distinct, randomly generated pass code for each attendee and encode the exact code as the QR text. An empty team is accepted.
+The Sites deployment uses D1 for registrations and ChatGPT sign-in for admins. Set the private runtime variable `ADMIN_EMAIL` to the email of the event organizer’s ChatGPT account. Participant registration is public. The organizer’s email allowlist is checked server-side before each roster read and check-in. The Node version uses its own `ADMIN_KEY` and never trusts identity headers.
 
-Set `STAFF_KEY` to a long random secret, `EVENT_NAME` to the event name, and `DATA_DIR` to a fresh persistent directory. With these environment variables set, run:
+## Duplicate scans
 
-```sh
-node server.ts --import /path/to/attendees.json
-npm start
-```
-
-Share the staff key privately with volunteers. Use an HTTPS host that runs a single Node process with a persistent disk. Set `PORT` if your host assigns one. Store the roster and database outside the GitHub repository. The demo omits the staff key and seeds fictitious attendees.
-
-## How duplicate scans work
-
-The TypeScript server uses SQLite. The check-in operation changes the row only if its check-in time is still empty. A concurrent request for the same pass returns HTTP 409 after the first one succeeds. The data survives a server restart when the same database directory is retained.
+An atomic database update records the arrival only when the pass has no check-in time. Concurrent attempts for the same pass return one success and one duplicate response. Each email address can register once.

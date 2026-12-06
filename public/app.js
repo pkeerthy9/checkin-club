@@ -2,7 +2,8 @@ const el = id => document.getElementById(id)
 const video = el('video')
 const canvas = document.createElement('canvas')
 const context = canvas.getContext('2d', { willReadFrequently: true })
-let staffKey = sessionStorage.getItem('staffKey') || ''
+let adminKey = ''
+let hosted = false
 let roster = []
 let busy = false
 let cameraPending = false
@@ -16,13 +17,13 @@ function feedback(message, error = false) {
 
 function api(path, options = {}) {
   const headers = { ...options.headers }
-  if (staffKey) headers.Authorization = 'Bearer ' + staffKey
+  if (adminKey && path !== 'register') headers.Authorization = 'Bearer ' + adminKey
   return fetch('/api/' + path, { ...options, headers })
 }
 
 function renderRoster() {
   const query = el('search').value.trim().toLowerCase()
-  const rows = roster.filter(person => [person.name, person.team, person.code]
+  const rows = roster.filter(person => [person.name, person.team, person.email]
     .some(field => field.toLowerCase().includes(query)))
   el('attendees').replaceChildren(...rows.map(person => {
     const row = document.createElement('li')
@@ -30,7 +31,7 @@ function renderRoster() {
     const name = document.createElement('strong')
     name.textContent = person.name
     const team = document.createElement('small')
-    team.textContent = [person.team, person.code].filter(Boolean).join(' · ')
+    team.textContent = [person.team, person.email].filter(Boolean).join(' · ')
     details.append(name, team)
     const badge = document.createElement('span')
     badge.className = person.checked_in_at ? 'badge arrived' : 'badge'
@@ -40,7 +41,7 @@ function renderRoster() {
   }))
   if (!rows.length) {
     const empty = document.createElement('li')
-    empty.textContent = 'No attendees found.'
+    empty.textContent = roster.length ? 'No attendees found.' : 'No one has registered yet.'
     el('attendees').append(empty)
   }
 }
@@ -51,21 +52,22 @@ async function refresh() {
     if (response.status === 401) {
       stopCamera()
       el('desk').hidden = true
-      el('access').hidden = false
+      el('access').hidden = hosted
+      el('hosted-access').hidden = !hosted
+      roster = []
+      renderRoster()
       return false
     }
     if (!response.ok) throw new Error('Roster unavailable')
     const data = await response.json()
     roster = data.attendees
-    el('event').textContent = data.event
-    el('event-name').textContent = data.event
     const arrived = roster.filter(person => person.checked_in_at).length
     el('total').textContent = roster.length
     el('arrived').textContent = arrived
     el('pending').textContent = roster.length - arrived
     el('access').hidden = true
     el('desk').hidden = false
-    el('demo').hidden = Boolean(staffKey)
+    el('hosted-access').hidden = true
     el('connection').hidden = true
     renderRoster()
     return true
@@ -165,13 +167,16 @@ el('upload').addEventListener('change', async event => {
   stopCamera()
   try {
     if (file.size > 10_000_000) return feedback('Choose an image under 10 MB.', true)
-    const bitmap = await createImageBitmap(file)
+    const url = URL.createObjectURL(file)
     try {
-      const code = decode(bitmap, bitmap.width, bitmap.height)
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const code = decode(image, image.naturalWidth, image.naturalHeight)
       if (code) await submitCode(code)
       else feedback('No readable QR code found in that image.', true)
     } finally {
-      bitmap.close()
+      URL.revokeObjectURL(url)
     }
   } catch {
     feedback('Could not read that image.', true)
@@ -185,37 +190,82 @@ el('manual').addEventListener('submit', event => {
 el('search').addEventListener('input', renderRoster)
 el('access').addEventListener('submit', async event => {
   event.preventDefault()
-  staffKey = el('key').value
+  adminKey = el('key').value
   if (await refresh()) {
-    sessionStorage.setItem('staffKey', staffKey)
     el('key').value = ''
     el('access-message').textContent = ''
   } else {
     el('access-message').textContent = 'Could not unlock the desk. Check the key and try again.'
   }
 })
-window.addEventListener('pagehide', stopCamera)
-void refresh()
-setInterval(refresh, 3000)
 
-document.querySelector('.help-link').addEventListener('click', () => {
-  el('how-it-works').open = true
+el('registration').addEventListener('submit', async event => {
+  event.preventDefault()
+  const form = event.currentTarget
+  const button = form.querySelector('button')
+  button.disabled = true
+  el('registration-error').textContent = ''
+  try {
+    const response = await api('register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      el('registration-error').textContent = result.message
+      return
+    }
+    const imageUrl = URL.createObjectURL(new Blob([result.qr], { type: 'image/svg+xml' }))
+    el('pass-image').src = imageUrl
+    el('pass-download').href = imageUrl
+    el('pass-code').textContent = result.code
+    form.reset()
+    form.hidden = true
+    el('pass').hidden = false
+    el('pass-title').focus()
+  } catch {
+    el('registration-error').textContent = 'Could not complete registration. Check your connection and try again.'
+  } finally {
+    button.disabled = false
+  }
 })
 
 function showPage(moveFocus = false) {
-  const showCheckIn = ['#check-in', '#how-it-works'].includes(location.hash)
-  const changed = el('check-in').hidden === showCheckIn
-  el('check-in').hidden = !showCheckIn
-  el('events').hidden = showCheckIn
-  document.querySelector('.help-link').hidden = !showCheckIn
+  const showAdmin = ['#check-in', '#how-it-works'].includes(location.hash)
+  const showRegistration = location.hash === '#register'
+  el('check-in').hidden = !showAdmin
+  el('register').hidden = !showRegistration
+  el('events').hidden = showAdmin || showRegistration
 
-  if (!showCheckIn) stopCamera()
+  if (showAdmin) void refresh()
+  else stopCamera()
   if (location.hash === '#how-it-works') el('how-it-works').open = true
-  if (moveFocus && changed && location.hash !== '#how-it-works') {
-    el(showCheckIn ? 'event' : 'events-title').focus({ preventScroll: true })
+  if (moveFocus && location.hash !== '#how-it-works') {
+    el(showAdmin ? 'event' : showRegistration ? 'register-title' : 'events-title').focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }
 }
 
+window.addEventListener('pagehide', stopCamera)
 window.addEventListener('hashchange', () => showPage(true))
-showPage()
+setInterval(() => {
+  if (!el('check-in').hidden && !el('desk').hidden) void refresh()
+}, 3000)
+
+async function loadEvent() {
+  try {
+    const response = await api('event')
+    const data = await response.json()
+    if (!response.ok) throw new Error('Event unavailable')
+    hosted = data.hosted
+    el('event-name').textContent = data.event
+    el('register-title').textContent = 'Register for ' + data.event
+  } catch {
+    el('connection').hidden = false
+    el('connection').textContent = 'Could not load event settings.'
+  }
+  showPage()
+}
+
+void loadEvent()

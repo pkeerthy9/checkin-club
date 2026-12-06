@@ -178,3 +178,13 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
   .event-card { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
   .event-action { grid-column: 1 / -1; }
 }
+
+.registration { width: min(100%, 560px); margin-bottom: 30px; }
+.registration input { display: block; width: 100%; margin-bottom: 14px; }
+.registration .button { display: inline-flex; align-items: center; text-decoration: none; }
+.registration button:disabled { opacity: .65; cursor: wait; }
+.muted { color: var(--muted); }
+#registration-error { color: #9a3024; }
+#registration-error:empty { display: none; }
+.pass img { display: block; max-width: 100%; height: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 12px; }
+.pass code { overflow-wrap: anywhere; }
