@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hackathon Check-in</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/jsQR.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="wrap topbar">
+  <div class="brand"><span class="mark" aria-hidden="true">↳</span> Check-in desk</div>
+  <a class="help-link" href="#how-it-works">How it works <span aria-hidden="true">↘</span></a>
+</header>
+<main class="wrap">
+  <section class="intro">
+    <div class="intro-content">
+      <h1 id="event">Hackathon check-in</h1>
+      <p>Scan passes and track arrivals at the door.</p>
+    </div>
+    <div class="orbit" aria-hidden="true"></div>
+  </section>
+  <form id="access" class="card" hidden>
+    <label for="key">Staff access key</label>
+    <div class="inputs"><input id="key" type="password" required><button>Unlock desk</button></div>
+    <p id="access-message" role="status"></p>
+  </form>
+  <p id="connection" role="status" hidden></p>
+  <div id="desk" hidden>
+    <section class="stats" aria-label="Attendance">
+      <div class="card"><span>Registered</span><strong id="total">—</strong></div>
+      <div class="card"><span>Checked in</span><strong id="arrived">—</strong></div>
+      <div class="card"><span>Still expected</span><strong id="pending">—</strong></div>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <h2>Scan a pass</h2>
+        <div class="scanner" id="scanner"><video id="video" playsinline muted hidden></video><span id="scan-placeholder" aria-hidden="true"><i></i></span></div>
+        <div class="inputs">
+          <button type="button" id="camera">Start camera</button>
+          <label class="button secondary">Upload QR<input id="upload" type="file" accept="image/*"></label>
+        </div>
+        <form id="manual">
+          <label for="code">Enter a pass code</label>
+          <div class="inputs"><input id="code" placeholder="Pass code" maxlength="80" required><button>Check in</button></div>
+        </form>
+        <p id="feedback" role="status"></p>
+        <p id="demo" hidden><a href="/api/sample" download="sample-pass.png">Download a sample QR pass</a></p>
+      </section>
+      <section class="card roster">
+        <h2>Attendees</h2>
+        <label for="search" class="sr-only">Search attendees</label>
+        <input id="search" type="search" placeholder="Search name, team or pass">
+        <ul id="attendees"></ul>
+      </section>
+    </div>
+  </div>
+  <details id="how-it-works" class="card walkthrough">
+    <summary>How it works</summary>
+    <ol>
+      <li><strong>Read the pass</strong><span>The browser turns a QR code into text, such as <code>HD-101</code>. You can also type the code directly.</span></li>
+      <li><strong>Check the roster</strong><span>The server looks up the code and records the arrival in SQLite. If two volunteers scan the same pass, only the first scan records an arrival.</span></li>
+      <li><strong>Refresh each desk</strong><span>The desk that scans the pass updates immediately after the server responds. Other open desks fetch the latest counts every three seconds.</span></li>
+    </ol>
+  </details>
+</main>
+</body>
+</html>
