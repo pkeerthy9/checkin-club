@@ -58,6 +58,7 @@ async function refresh() {
     const data = await response.json()
     roster = data.attendees
     el('event').textContent = data.event
+    el('event-name').textContent = data.event
     const arrived = roster.filter(person => person.checked_in_at).length
     el('total').textContent = roster.length
     el('arrived').textContent = arrived
@@ -138,7 +139,7 @@ el('camera').addEventListener('click', async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } },
     })
-    if (el('desk').hidden) {
+    if (el('desk').hidden || el('check-in').hidden) {
       stream.getTracks().forEach(track => track.stop())
       return
     }
@@ -200,3 +201,21 @@ setInterval(refresh, 3000)
 document.querySelector('.help-link').addEventListener('click', () => {
   el('how-it-works').open = true
 })
+
+function showPage(moveFocus = false) {
+  const showCheckIn = ['#check-in', '#how-it-works'].includes(location.hash)
+  const changed = el('check-in').hidden === showCheckIn
+  el('check-in').hidden = !showCheckIn
+  el('events').hidden = showCheckIn
+  document.querySelector('.help-link').hidden = !showCheckIn
+
+  if (!showCheckIn) stopCamera()
+  if (location.hash === '#how-it-works') el('how-it-works').open = true
+  if (moveFocus && changed && location.hash !== '#how-it-works') {
+    el(showCheckIn ? 'event' : 'events-title').focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }
+}
+
+window.addEventListener('hashchange', () => showPage(true))
+showPage()

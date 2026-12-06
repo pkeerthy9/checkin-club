@@ -10,13 +10,32 @@
 </head>
 <body>
 <header class="wrap topbar">
-  <div class="brand"><span class="mark" aria-hidden="true">↳</span> Check-in desk</div>
-  <a class="help-link" href="#how-it-works">How it works <span aria-hidden="true">↘</span></a>
+  <a class="brand" href="#events"><span class="mark" aria-hidden="true">↳</span> Events</a>
+  <a class="help-link" href="#how-it-works" hidden>How it works <span aria-hidden="true">↘</span></a>
 </header>
 <main class="wrap">
+  <section id="events" aria-labelledby="events-title">
+    <div class="intro">
+      <div class="intro-content">
+        <h1 id="events-title" tabindex="-1">Events</h1>
+        <p>Select an event to open its check-in desk.</p>
+      </div>
+      <div class="orbit" aria-hidden="true"></div>
+    </div>
+    <a class="card event-card" href="#check-in">
+      <span class="event-icon" aria-hidden="true">&lt;/&gt;</span>
+      <span class="event-info">
+        <strong id="event-name">Campus Hackathon</strong>
+        <small>QR pass check-in</small>
+      </span>
+      <span class="button event-action">Open check-in</span>
+    </a>
+  </section>
+  <div id="check-in" hidden>
+  <a class="back-link" href="#events">Back to events</a>
   <section class="intro">
     <div class="intro-content">
-      <h1 id="event">Hackathon check-in</h1>
+      <h1 id="event" tabindex="-1">Hackathon check-in</h1>
       <p>Scan passes and track arrivals at the door.</p>
     </div>
     <div class="orbit" aria-hidden="true"></div>
@@ -64,6 +83,7 @@
       <li><strong>Refresh each desk</strong><span>The desk that scans the pass updates immediately after the server responds. Other open desks fetch the latest counts every three seconds.</span></li>
     </ol>
   </details>
+  </div>
 </main>
 </body>
 </html>

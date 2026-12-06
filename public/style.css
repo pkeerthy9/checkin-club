@@ -147,3 +147,34 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.brand, .event-card { text-decoration: none; }
+.event-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  width: min(100%, 680px);
+  margin-bottom: 30px;
+  color: inherit;
+  transition: background-color .18s, border-color .18s;
+}
+.event-card:hover { background: #f8fced; border-color: #94b084; }
+.event-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: #e9f5cd;
+  color: var(--forest);
+  font: 700 1.16rem/1 ui-monospace, monospace;
+}
+.event-info strong, .event-info small { display: block; overflow-wrap: anywhere; }
+.event-info strong { font-size: 1.25rem; letter-spacing: -.025em; }
+.event-action { display: inline-flex; align-items: center; justify-content: center; }
+.back-link { display: inline-block; margin-bottom: 12px; font-size: .9rem; font-weight: 650; }
+@media (max-width: 480px) {
+  .event-card { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .event-action { grid-column: 1 / -1; }
+}
