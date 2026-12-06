@@ -1,10 +1,10 @@
 # Hackathon Check-in
 
-Organizers submit an event with its schedule, venue, description, and public contact email. New listings and edits require site admin approval. Organizers use an event-specific key to see totals, resubmit edits, and close or reopen registration.
+Organizers submit an event with its schedule, venue, description, public contact email, and an optional image poster. The browser resizes poster uploads for the event cards and registration page. New listings and edits require site admin approval. Organizers use an event-specific key to see totals, resubmit edits, and close or reopen registration.
 
 Participants choose an approved event and immediately receive a QR pass after registering. They can download it or revisit the event in the same browser to recover it. If they lose browser access, the admin can download the original pass and share it privately after verifying their identity. The app does not send email.
 
-Admins approve or hide listings, switch event rosters, and scan passes continuously. The admin can optionally keep the desk unlocked in the current tab through a refresh. The admin can also replace a lost organizer key after verifying the organizer and share the new key privately. A pass only works for the event where it was issued.
+Admins approve or hide listings, switch event rosters, and scan passes continuously. An organizer or admin can delete an event from public view, which closes registration and check-in while retaining the roster. Admins can restore a deleted event as hidden before approving it again. The admin can optionally keep the desk unlocked in the current tab through a refresh. The admin can also replace a lost organizer key after verifying the organizer and share the new key privately. A pass only works for the event where it was issued.
 
 ## Run locally
 

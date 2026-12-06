@@ -213,3 +213,15 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 #registration-closed { font-weight: 650; }
 .roster-actions { display: flex; align-items: center; justify-content: end; gap: 8px; flex-wrap: wrap; }
 .roster-actions button { font-size: .85rem; }
+
+.event-card.has-poster { grid-template-columns: minmax(84px, 150px) minmax(0, 1fr) auto; }
+.event-thumbnail, .detail-poster, .poster-preview { display: block; width: 100%; height: auto; border-radius: 12px; background: #e8f0e3; }
+.event-thumbnail { aspect-ratio: 1; object-fit: contain; }
+.detail-poster { max-height: 580px; object-fit: contain; margin-bottom: 16px; }
+.poster-preview { max-height: 280px; max-width: 280px; object-fit: contain; margin-bottom: 14px; }
+.danger { background: #9b382b; }
+.danger:hover { background: #76271d; }
+button:disabled { opacity: .62; cursor: default; }
+@media (max-width: 480px) {
+  .event-card.has-poster { grid-template-columns: minmax(65px, 105px) minmax(0, 1fr); }
+}

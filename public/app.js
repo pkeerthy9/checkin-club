@@ -82,6 +82,8 @@ function lockDesk() {
   adminKey = ''
   saveStored(sessionStorage, adminSessionKey, null)
   clearReplacementKey()
+  clearPoster(el('admin-poster'))
+  adminEvents = []
   deskVersion++
   stopCamera()
   roster = []
@@ -128,7 +130,7 @@ async function refresh() {
 async function submitCode(value) {
   const code = value.trim()
   const version = deskVersion
-  if (!code || busy || !adminEvent) return
+  if (!code || busy || !adminEvent || el('scanner-panel').hidden) return
   busy = true
   try {
     const response = await api('check-in' + eventQuery(adminEvent), {
@@ -196,7 +198,7 @@ el('camera').addEventListener('click', async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } },
     })
-    if (version !== deskVersion || el('desk').hidden || el('check-in').hidden) {
+    if (version !== deskVersion || el('desk').hidden || el('check-in').hidden || el('scanner-panel').hidden) {
       stream.getTracks().forEach(track => track.stop())
       return
     }
@@ -285,7 +287,9 @@ function renderPass(event, focus = false) {
   el('registration').hidden = !event?.registration_open || Boolean(pass)
   el('pass').hidden = !pass
   if (!pass) return
-  if (!event) el('register-title').textContent = pass.eventName
+  if (!event) el('register-title').textContent = pass.eventName + ' · Event unavailable'
+  for (const id of ['pass-download', 'pass-image', 'pass-code-line', 'pass-instructions']) el(id).hidden = !event
+  el('pass-unavailable').hidden = Boolean(event)
   el('pass-image').src = pass.imageUrl
   el('pass-download').href = pass.imageUrl
   el('pass-code').textContent = pass.code
@@ -308,9 +312,46 @@ function eventSchedule(event) {
   return [date, event.event_time && event.event_time + ' ' + event.time_zone].filter(Boolean).join(' · ')
 }
 
+function publicPosterUrl(event) {
+  return '/api/poster' + eventQuery(event.id) + '&v=' + event.poster_version
+}
+
+function clearPoster(image) {
+  if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src)
+  image.removeAttribute('src')
+  image.removeAttribute('data-request')
+  image.hidden = true
+}
+
+async function privatePoster(id, event, route, key) {
+  const image = el(id)
+  const request = event?.has_poster ? event.id + ':' + event.poster_version : ''
+  if (request && image.dataset.request === request) return
+  clearPoster(image)
+  if (!request) return
+  image.dataset.request = request
+  image.alt = 'Poster for ' + event.name
+  try {
+    const response = await api(route, key ? { headers: { Authorization: 'Bearer ' + key } } : {})
+    if (!response.ok) throw new Error('Poster unavailable')
+    const blob = await response.blob()
+    if (image.dataset.request !== request) return
+    image.src = URL.createObjectURL(blob)
+    image.hidden = false
+  } catch {
+    if (image.dataset.request === request) clearPoster(image)
+  }
+}
+
 function renderEventDetails(event) {
   el('event-details').hidden = !event
+  const poster = el('detail-poster')
+  poster.hidden = !event?.has_poster
   if (!event) return
+  if (event.has_poster) {
+    poster.src = publicPosterUrl(event)
+    poster.alt = 'Poster for ' + event.name
+  }
   el('detail-schedule').textContent = eventSchedule(event)
   el('detail-venue').textContent = event.venue
   el('detail-description').textContent = event.description
@@ -370,7 +411,18 @@ function renderEvents() {
     action.className = 'button event-action'
     action.textContent = event.registration_open ? 'View & register' : 'View event'
     details.append(name, date)
-    card.append(icon, details, action)
+    if (event.has_poster) {
+      const poster = document.createElement('img')
+      poster.className = 'event-thumbnail'
+      poster.src = publicPosterUrl(event)
+      poster.alt = 'Poster for ' + event.name
+      poster.loading = 'lazy'
+      poster.decoding = 'async'
+      card.classList.add('has-poster')
+      card.append(poster, details, action)
+    } else {
+      card.append(icon, details, action)
+    }
     return card
   }))
 }
@@ -397,12 +449,20 @@ function showModeration() {
   const event = adminEvents.find(event => event.id === adminEvent)
   if (!event) return
   el('moderation-details').textContent = [
-    event.status[0].toUpperCase() + event.status.slice(1),
+    event.deleted_at ? 'Deleted' : event.status[0].toUpperCase() + event.status.slice(1),
     event.name, eventSchedule(event), event.venue, event.description, event.contact,
   ].filter(Boolean).join('\n')
-  el('approve-event').disabled = adminChangingEvent || event.status === 'published'
-  el('hide-event').disabled = adminChangingEvent || event.status === 'hidden'
-  el('reset-organizer').disabled = adminChangingEvent || !event.has_organizer
+  const deleted = Boolean(event.deleted_at)
+  el('approve-event').disabled = adminChangingEvent || deleted || event.status === 'published'
+  el('hide-event').disabled = adminChangingEvent || deleted || event.status === 'hidden'
+  el('reset-organizer').disabled = adminChangingEvent || deleted || !event.has_organizer
+  el('admin-delete').hidden = deleted
+  el('admin-delete').disabled = adminChangingEvent
+  el('admin-restore').hidden = !deleted
+  el('admin-restore').disabled = adminChangingEvent
+  el('scanner-panel').hidden = deleted
+  if (deleted) stopCamera()
+  if (adminKey) void privatePoster('admin-poster', event, 'admin/poster' + eventQuery(event.id), adminKey)
 }
 
 async function loadAdminEvents() {
@@ -420,7 +480,7 @@ async function loadAdminEvents() {
     if (JSON.stringify(nextEvents) === JSON.stringify(adminEvents)) return true
     adminEvents = nextEvents
     if (!adminEvents.some(event => event.id === adminEvent)) adminEvent = adminEvents[0]?.id || ''
-    el('admin-event').replaceChildren(...adminEvents.map(event => new Option(event.name + ' (' + event.status + ')', event.id)))
+    el('admin-event').replaceChildren(...adminEvents.map(event => new Option(event.name + ' (' + (event.deleted_at ? 'deleted' : event.status) + ')', event.id)))
     el('admin-event').value = adminEvent
     showModeration()
     return true
@@ -500,6 +560,12 @@ async function downloadAdminPass(code, button) {
 }
 
 el('approve-event').addEventListener('click', () => void adminChange('moderation', { status: 'published' }))
+el('admin-delete').addEventListener('click', () => {
+  if (window.confirm('Delete this event? Registration and check-in will stop. Attendance records will be kept.')) {
+    void adminChange('moderation', { status: 'deleted' })
+  }
+})
+el('admin-restore').addEventListener('click', () => void adminChange('moderation', { status: 'restored' }))
 el('hide-event').addEventListener('click', () => void adminChange('moderation', { status: 'hidden' }))
 el('reset-organizer').addEventListener('click', () => {
   if (window.confirm('Replace the chosen event’s organizer key? The previous key will stop working.')) {
@@ -522,6 +588,7 @@ el('admin-event').addEventListener('change', () => {
 })
 
 function setOrganizerKey(key) {
+  if (organizerKey !== key) clearPoster(el('organizer-poster'))
   organizerKey = key
   saveStored(sessionStorage, organizerSessionKey, key || null)
 }
@@ -556,8 +623,13 @@ async function loadCounts() {
     el('organizer-registered').textContent = data.registered
     el('organizer-arrived').textContent = data.checkedIn
     const status = { pending: 'Waiting for admin approval', published: 'Published', hidden: 'Hidden by admin' }
-    el('organizer-status').textContent = status[data.status] + ' · Registration ' + (data.registration_open ? 'enabled' : 'closed')
-    el('published-event').hidden = data.status !== 'published'
+    const deleted = Boolean(data.deleted_at)
+    el('organizer-status').textContent = deleted ? 'Deleted · Registration and check-in closed'
+      : status[data.status] + ' · Registration ' + (data.registration_open ? 'enabled' : 'closed')
+    for (const id of ['edit-event', 'toggle-registration', 'organizer-delete']) el(id).hidden = deleted
+    if (deleted && editingEvent) stopEditing()
+    el('published-event').hidden = deleted || data.status !== 'published'
+    void privatePoster('organizer-poster', data, 'organizer/poster', key)
     el('published-event').href = '#register/' + data.id
     el('toggle-registration').textContent = data.registration_open ? 'Close registration' : 'Reopen registration'
     el('organizer-counts').hidden = false
@@ -569,6 +641,8 @@ async function loadCounts() {
 function stopEditing() {
   editingEvent = false
   el('event-form').reset()
+  clearPoster(el('poster-upload-preview'))
+  el('remove-poster-label').hidden = true
   el('program-zone').value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   el('event-form-title').textContent = 'Submit an event'
   el('event-submit').textContent = 'Submit for review'
@@ -597,6 +671,8 @@ el('edit-event').addEventListener('click', () => {
   if (!organizerEvent) return
   editingEvent = true
   const event = organizerEvent
+  el('remove-poster-label').hidden = !event.has_poster
+  el('remove-poster').checked = false
   const values = {
     name: event.name, eventDate: event.event_date, eventTime: event.event_time,
     timeZone: event.time_zone, venue: event.venue, description: event.description, contact: event.contact,
@@ -636,6 +712,68 @@ el('toggle-registration').addEventListener('click', async event => {
   }
 })
 
+el('organizer-delete').addEventListener('click', async event => {
+  if (!organizerEvent || organizerEvent.deleted_at ||
+      !window.confirm('Delete your event? Registration and check-in will stop. The site admin can restore it.')) return
+  const button = event.currentTarget
+  button.disabled = true
+  try {
+    const response = await saveOrganizerEvent({ deleteEvent: true })
+    const result = await response.json()
+    await Promise.all([loadEvents(), loadCounts()])
+    el('counts-message').textContent = result.message
+  } catch {
+    el('counts-message').textContent = 'Could not delete the event. Try again.'
+  } finally {
+    button.disabled = false
+  }
+})
+
+const posterTypes = ['image/jpeg', 'image/png', 'image/webp']
+
+function validPosterFile(file) {
+  return posterTypes.includes(file.type) && file.size <= 12 * 1024 * 1024
+}
+
+el('program-poster').addEventListener('change', event => {
+  const preview = el('poster-upload-preview')
+  clearPoster(preview)
+  const [file] = event.currentTarget.files
+  if (!file) return
+  if (!validPosterFile(file)) {
+    event.currentTarget.value = ''
+    el('event-result').textContent = 'Choose a JPG, PNG, or WebP up to 12 MB.'
+    return
+  }
+  el('event-result').textContent = ''
+  preview.src = URL.createObjectURL(file)
+  preview.hidden = false
+})
+
+async function encodePoster(file) {
+  if (!validPosterFile(file)) throw new Error('Choose a JPG, PNG, or WebP up to 12 MB.')
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    try { await image.decode() } catch { throw new Error('That poster image could not be opened.') }
+    const posterCanvas = document.createElement('canvas')
+    const ctx = posterCanvas.getContext('2d')
+    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight))
+    for (const reduction of [1, .8, .64, .5]) {
+      posterCanvas.width = Math.max(1, Math.round(image.naturalWidth * scale * reduction))
+      posterCanvas.height = Math.max(1, Math.round(image.naturalHeight * scale * reduction))
+      ctx.drawImage(image, 0, 0, posterCanvas.width, posterCanvas.height)
+      const data = posterCanvas.toDataURL('image/webp', .8)
+      const prefix = 'data:image/webp;base64,'
+      if (data.startsWith(prefix) && data.length - prefix.length <= 349524) return data.slice(prefix.length)
+    }
+    throw new Error('Could not resize this poster. Try a smaller image.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 el('event-form').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
@@ -645,6 +783,14 @@ el('event-form').addEventListener('submit', async event => {
   el('event-result').textContent = ''
   try {
     const body = Object.fromEntries(new FormData(form))
+    const [poster] = el('program-poster').files
+    try {
+      if (poster) body.poster = await encodePoster(poster)
+      else if (wasEditing && el('remove-poster').checked) body.poster = null
+    } catch (error) {
+      el('event-result').textContent = error.message
+      return
+    }
     const response = wasEditing ? await saveOrganizerEvent(body) : await api('events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

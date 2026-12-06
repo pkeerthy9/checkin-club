@@ -6,7 +6,7 @@ const json = (status, body) => Response.json(body, {
   headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
 })
 
-async function readBody(request) {
+async function readBody(request, limit = 12288) {
   const reader = request.body?.getReader()
   if (!reader) return null
   const decoder = new TextDecoder()
@@ -16,7 +16,7 @@ async function readBody(request) {
     const { done, value } = await reader.read()
     if (done) break
     size += value.byteLength
-    if (size > 12288) {
+    if (size > limit) {
       await reader.cancel()
       return null
     }
@@ -32,7 +32,7 @@ async function readBody(request) {
 const field = value => typeof value === 'string' ? value.trim() : ''
 const columns = 'code, name, email, team, registered_at, checked_in_at'
 
-const eventColumns = 'id, name, event_date, event_time, time_zone, venue, description, contact, status, registration_open'
+const eventColumns = 'id, name, event_date, event_time, time_zone, venue, description, contact, status, registration_open, deleted_at, poster_version'
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const codePattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const newKey = () => (crypto.randomUUID() + crypto.randomUUID()).replaceAll('-', '')
@@ -78,7 +78,31 @@ async function organizerHash(request) {
 }
 
 const eventInstructions = 'Enter a name, date, time, time zone, venue, description and valid public contact email.'
-const eventOrder = 'ORDER BY event_date IS NULL, event_date, name, id'
+const eventOrder = 'ORDER BY deleted_at IS NOT NULL, event_date IS NULL, event_date, name, id'
+const posterLimit = 256 * 1024
+const eventBodyLimit = 360000
+
+function eventPoster(value) {
+  if (value === undefined || value === null) return value
+  if (typeof value !== 'string' || value.length > 349528 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) return false
+  const payload = atob(value)
+  if (payload.length < 20 || payload.length > posterLimit ||
+      payload.slice(0, 4) !== 'RIFF' ||
+      !['WEBPVP8 ', 'WEBPVP8L', 'WEBPVP8X'].includes(payload.slice(8, 16))) return false
+  const length = (payload.charCodeAt(4) | payload.charCodeAt(5) << 8 |
+    payload.charCodeAt(6) << 16 | payload.charCodeAt(7) << 24) >>> 0
+  return length === payload.length - 8 ? value : false
+}
+
+function posterResponse(record) {
+  if (!record?.poster) return json(404, { message: 'Poster unavailable.' })
+  return new Response(Uint8Array.from(atob(record.poster), byte => byte.charCodeAt(0)), {
+    headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  })
+}
+
+const posterError = () => json(400, { message: 'Choose a valid poster image and try again.' })
 
 export async function handleApi(request, { query, isAdmin, event }) {
   const url = new URL(request.url)
@@ -89,31 +113,44 @@ export async function handleApi(request, { query, isAdmin, event }) {
 
   if (method === 'GET' && path === '/api/events') {
     const events = await query.all(`
-      SELECT ${eventColumns} FROM events WHERE status = 'published' ${eventOrder}
+      SELECT ${eventColumns}, poster IS NOT NULL AS has_poster FROM events
+      WHERE status = 'published' AND deleted_at IS NULL ${eventOrder}
     `)
     return json(200, { events: events.map(row => publicEvent(row, event)) })
   }
 
+  if (method === 'GET' && path === '/api/poster') {
+    return posterResponse(await query.first(
+      "SELECT poster FROM events WHERE id = ? AND status = 'published' AND deleted_at IS NULL", eventId,
+    ))
+  }
+
   if (method === 'POST' && path === '/api/events') {
-    const details = eventDetails(await readBody(request))
+    const body = await readBody(request, eventBodyLimit)
+    const details = eventDetails(body)
+    const poster = eventPoster(body?.poster)
+    if (poster === false) return posterError()
     if (!details) return json(400, { message: eventInstructions })
     const id = crypto.randomUUID()
     const organizerKey = newKey()
     const created = await query.first(`
       INSERT INTO events (id, name, event_date, event_time, time_zone, venue,
-        description, contact, organizer_key_hash, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
-    `, id, ...details, await keyHash(organizerKey))
+        description, contact, organizer_key_hash, poster, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
+    `, id, ...details, await keyHash(organizerKey), poster ?? null)
     return json(201, { event: created, organizerKey })
   }
 
-  if (path === '/api/organizer/counts' || path === '/api/organizer/event') {
+  if (['/api/organizer/counts', '/api/organizer/event', '/api/organizer/poster'].includes(path)) {
     const hash = await organizerHash(request)
     if (!hash) return json(401, { message: 'Enter your organizer key.' })
+    if (method === 'GET' && path === '/api/organizer/poster') {
+      return posterResponse(await query.first('SELECT poster FROM events WHERE organizer_key_hash = ?', hash))
+    }
     if (method === 'GET' && path === '/api/organizer/counts') {
       const totals = await query.first(`
         SELECT ${eventColumns.split(', ').map(column => 'e.' + column).join(', ')},
-               COUNT(r.code) AS registered, COUNT(r.checked_in_at) AS checkedIn
+               e.poster IS NOT NULL AS has_poster, COUNT(r.code) AS registered, COUNT(r.checked_in_at) AS checkedIn
         FROM events e LEFT JOIN registrations r ON r.event_id = e.id
         WHERE e.organizer_key_hash = ? GROUP BY e.id
       `, hash)
@@ -121,21 +158,35 @@ export async function handleApi(request, { query, isAdmin, event }) {
       return json(200, totals)
     }
     if (method === 'POST' && path === '/api/organizer/event') {
-      const body = await readBody(request)
+      const body = await readBody(request, eventBodyLimit)
+      const owned = await query.first('SELECT id, deleted_at FROM events WHERE organizer_key_hash = ?', hash)
+      if (!owned) return json(401, { message: 'This organizer key is invalid.' })
+      if (owned.deleted_at) return json(409, { message: 'This event has been deleted.' })
+      if (body?.deleteEvent === true) {
+        const deleted = await query.first(`
+          UPDATE events SET deleted_at = ? WHERE organizer_key_hash = ? AND deleted_at IS NULL RETURNING id
+        `, new Date().toISOString(), hash)
+        return deleted ? json(200, { message: 'Event deleted. The site admin can restore it.' })
+          : json(409, { message: 'The event has changed. Refresh and try again.' })
+      }
       if (typeof body?.registrationOpen === 'boolean') {
         const updated = await query.first(`
-          UPDATE events SET registration_open = ? WHERE organizer_key_hash = ? RETURNING id
+          UPDATE events SET registration_open = ? WHERE organizer_key_hash = ? AND deleted_at IS NULL RETURNING id
         `, Number(body.registrationOpen), hash)
         return updated ? json(200, { message: body.registrationOpen ? 'Registration reopened.' : 'Registration closed.' })
           : json(401, { message: 'This organizer key is invalid.' })
       }
       const details = eventDetails(body)
+      const poster = eventPoster(body?.poster)
       if (!details) return json(400, { message: eventInstructions })
+      if (poster === false) return posterError()
       const updated = await query.first(`
         UPDATE events SET name = ?, event_date = ?, event_time = ?, time_zone = ?, venue = ?,
-          description = ?, contact = ?, status = 'pending'
-        WHERE organizer_key_hash = ? RETURNING id
-      `, ...details, hash)
+          description = ?, contact = ?, status = 'pending',
+          poster = CASE WHEN ? THEN ? ELSE poster END,
+          poster_version = poster_version + ?
+        WHERE organizer_key_hash = ? AND deleted_at IS NULL RETURNING id
+      `, ...details, Number(poster !== undefined), poster ?? null, Number(poster !== undefined), hash)
       return updated ? json(200, { message: 'Changes submitted for admin review.' })
         : json(401, { message: 'This organizer key is invalid.' })
     }
@@ -152,12 +203,12 @@ export async function handleApi(request, { query, isAdmin, event }) {
     const code = crypto.randomUUID()
     const registered = await query.first(`
       INSERT INTO registrations (code, event_id, name, email, team, registered_at)
-      SELECT ?, id, ?, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND registration_open = 1
+      SELECT ?, id, ?, ?, ?, ? FROM events WHERE id = ? AND status = 'published' AND deleted_at IS NULL AND registration_open = 1
       ON CONFLICT (event_id, email) DO NOTHING RETURNING code
     `, code, name, email, team, new Date().toISOString(), eventId)
     if (registered) return json(201, passFor(code))
-    const listing = await query.first('SELECT status, registration_open FROM events WHERE id = ?', eventId)
-    if (!listing || listing.status !== 'published') return json(404, { message: 'This event is unavailable.' })
+    const listing = await query.first('SELECT status, registration_open, deleted_at FROM events WHERE id = ?', eventId)
+    if (!listing || listing.status !== 'published' || listing.deleted_at) return json(404, { message: 'This event is unavailable.' })
     if (!listing.registration_open) return json(409, { message: 'Registration is closed for this event.' })
     return json(409, { message: 'This email is already registered. Ask the event contact or site admin for a copy of your pass.' })
   }
@@ -165,22 +216,34 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (!isAdmin) return json(401, { message: 'Admin access is required.' })
 
   if (method === 'GET' && path === '/api/admin/events') {
-    const events = await query.all(`SELECT ${eventColumns}, organizer_key_hash IS NOT NULL AS has_organizer FROM events ${eventOrder}`)
+    const events = await query.all(`SELECT ${eventColumns}, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster FROM events ${eventOrder}`)
     return json(200, { events: events.map(row => publicEvent(row, event)) })
+  }
+
+  if (method === 'GET' && path === '/api/admin/poster') {
+    return posterResponse(await query.first('SELECT poster FROM events WHERE id = ?', eventId))
   }
 
   if (method === 'POST' && path === '/api/admin/moderation') {
     const status = field((await readBody(request))?.status)
-    if (!['published', 'hidden'].includes(status)) return json(400, { message: 'Choose approve or hide.' })
-    const updated = await query.first('UPDATE events SET status = ? WHERE id = ? RETURNING id', status, eventId)
-    if (!updated) return json(404, { message: 'Event not found.' })
-    return json(200, { message: status === 'published' ? 'Event published.' : 'Event hidden from the public list.' })
+    const actions = new Map([
+      ['published', ["UPDATE events SET status = 'published' WHERE id = ? AND deleted_at IS NULL RETURNING id", 'Event published.']],
+      ['hidden', ["UPDATE events SET status = 'hidden' WHERE id = ? AND deleted_at IS NULL RETURNING id", 'Event hidden from the public list.']],
+      ['deleted', ['UPDATE events SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING id', 'Event deleted. You can restore it here.']],
+      ['restored', ["UPDATE events SET deleted_at = NULL, status = 'hidden' WHERE id = ? AND deleted_at IS NOT NULL RETURNING id", 'Event restored as hidden. Approve it to publish again.']],
+    ])
+    const action = actions.get(status)
+    if (!action) return json(400, { message: 'Choose a valid event action.' })
+    const [sql, message] = action
+    const args = status === 'deleted' ? [new Date().toISOString(), eventId] : [eventId]
+    const updated = await query.first(sql, ...args)
+    return updated ? json(200, { message }) : json(409, { message: 'The event has changed. Refresh and try again.' })
   }
 
   if (method === 'POST' && path === '/api/admin/organizer-key') {
     const key = newKey()
     const updated = await query.first(`
-      UPDATE events SET organizer_key_hash = ? WHERE id = ? AND organizer_key_hash IS NOT NULL RETURNING id
+      UPDATE events SET organizer_key_hash = ? WHERE id = ? AND organizer_key_hash IS NOT NULL AND deleted_at IS NULL RETURNING id
     `, await keyHash(key), eventId)
     if (!updated) return json(404, { message: 'No organizer key is assigned to this event.' })
     return json(200, { organizerKey: key })
@@ -208,9 +271,13 @@ export async function handleApi(request, { query, isAdmin, event }) {
     }
     const attendee = await query.first(`
       UPDATE registrations SET checked_in_at = ? WHERE code = ? AND event_id = ?
-        AND checked_in_at IS NULL RETURNING name
-    `, new Date().toISOString(), code, eventId)
+        AND checked_in_at IS NULL
+        AND EXISTS (SELECT 1 FROM events WHERE id = ? AND deleted_at IS NULL)
+      RETURNING name
+    `, new Date().toISOString(), code, eventId, eventId)
     if (attendee) return json(200, { message: attendee.name + ' checked in.' })
+    const eventState = await query.first('SELECT deleted_at FROM events WHERE id = ?', eventId)
+    if (eventState?.deleted_at) return json(409, { message: 'Check-in is closed for this deleted event.' })
     const existing = await query.first('SELECT name FROM registrations WHERE code = ? AND event_id = ?', code, eventId)
     if (existing) return json(409, { message: existing.name + ' is already checked in.' })
     return json(404, { message: 'No registration for this event matches that pass.' })

@@ -54,6 +54,11 @@
         <textarea id="program-description" name="description" rows="4" maxlength="1200" required></textarea>
         <label for="program-contact">Public contact email</label>
         <input id="program-contact" name="contact" type="email" maxlength="254" required>
+        <label for="program-poster">Event poster <span class="muted">(optional)</span></label>
+        <input id="program-poster" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="poster-help">
+        <p id="poster-help" class="muted">Choose a JPG, PNG, or WebP up to 12 MB. Include key details in the description so everyone can read them.</p>
+        <img id="poster-upload-preview" class="poster-preview" alt="Selected poster preview" hidden>
+        <label id="remove-poster-label" class="remember" hidden><input id="remove-poster" type="checkbox"> Remove current poster</label>
         <div class="inputs"><button id="event-submit">Submit for review</button><button type="button" id="cancel-edit" hidden>Cancel editing</button></div>
         <p id="event-result" role="status"></p>
         <div id="organizer-access-key" hidden>
@@ -72,6 +77,7 @@
         </form>
         <section id="organizer-counts" hidden>
           <h3 id="counts-event"></h3>
+          <img id="organizer-poster" class="poster-preview" hidden>
           <dl class="organizer-stats">
             <div><dt>Registered</dt><dd id="organizer-registered"></dd></div>
             <div><dt>Checked in</dt><dd id="organizer-arrived"></dd></div>
@@ -81,6 +87,7 @@
           <div class="inputs">
             <button id="edit-event" type="button">Edit event</button>
             <button id="toggle-registration" type="button">Close registration</button>
+            <button id="organizer-delete" class="danger" type="button">Delete event</button>
             <button id="lock-counts" type="button">Lock totals</button>
           </div>
         </section>
@@ -98,6 +105,7 @@
     </div>
     <section id="event-details" class="card registration" hidden>
       <h2>Event details</h2>
+      <img id="detail-poster" class="detail-poster" hidden>
       <p id="detail-schedule"></p>
       <p id="detail-venue"></p>
       <p id="detail-description"></p>
@@ -111,15 +119,16 @@
       <input id="participant-email" name="email" type="email" autocomplete="email" maxlength="254" required>
       <label for="participant-team">Team name <span class="muted">(optional)</span></label>
       <input id="participant-team" name="team" maxlength="100">
-      <p class="muted">Only the organizer can see your registration details.</p>
+      <p class="muted">Only the site admin can see your registration details. Organizers see totals.</p>
       <button>Get my QR pass</button>
       <p id="registration-error" role="status"></p>
     </form>
     <section id="pass" class="card registration pass" aria-labelledby="pass-title" hidden>
       <h2 id="pass-title" tabindex="-1">You’re registered</h2>
-      <p>Download this pass for check-in. You can also reopen this event on the same browser to find your saved pass.</p>
+      <p id="pass-instructions">Download this pass for check-in. You can also reopen this event on the same browser to find your saved pass.</p>
+      <p id="pass-unavailable" hidden>This event is currently unavailable for check-in.</p>
       <img id="pass-image" width="240" height="240" alt="Your check-in QR code">
-      <p>Pass code <code id="pass-code"></code></p>
+      <p id="pass-code-line">Pass code <code id="pass-code"></code></p>
       <a id="pass-download" class="button" download="hackathon-pass.svg">Download QR pass</a>
       <button type="button" id="forget-pass">Remove from this browser</button>
     </section>
@@ -148,9 +157,12 @@
     <section class="card moderation">
       <h2>Event approval</h2>
       <p id="moderation-details"></p>
+      <img id="admin-poster" class="poster-preview" hidden>
       <div class="inputs">
         <button id="approve-event" type="button">Approve and publish</button>
         <button id="hide-event" type="button">Hide event</button>
+        <button id="admin-delete" class="danger" type="button">Delete event</button>
+        <button id="admin-restore" type="button" hidden>Restore event</button>
         <button id="reset-organizer" type="button">Replace organizer key</button>
       </div>
       <p id="moderation-message" role="status"></p>
@@ -163,7 +175,7 @@
       <div class="card"><span>Still expected</span><strong id="pending">—</strong></div>
     </section>
     <div class="grid">
-      <section class="card">
+      <section id="scanner-panel" class="card">
         <h2>Scan a pass</h2>
         <div class="scanner" id="scanner"><video id="video" playsinline muted hidden></video><span id="scan-placeholder" aria-hidden="true"><i></i></span></div>
         <div class="inputs">

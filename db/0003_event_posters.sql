@@ -1,0 +1,3 @@
+ALTER TABLE events ADD COLUMN poster TEXT;
+ALTER TABLE events ADD COLUMN deleted_at TEXT;
+ALTER TABLE events ADD COLUMN poster_version INTEGER NOT NULL DEFAULT 0;
