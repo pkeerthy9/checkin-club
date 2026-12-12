@@ -390,3 +390,8 @@ button:disabled { opacity: .62; cursor: default; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .pass img { background: #fff; }
 #help-close:focus-visible { outline-offset: 0; }
+
+.key-setup .key-steps { padding-left: 24px; }
+.key-steps li + li { margin-top: 20px; }
+.key-steps .inputs input { width: auto; margin: 0; }
+.key-steps input { font-family: ui-monospace, monospace; }

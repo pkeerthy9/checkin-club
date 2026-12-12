@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Set up an admin key · CheckIn Club</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/admin-key-setup.js" defer></script>
+</head>
+<body>
+  <header class="wrap topbar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">✦</span> CheckIn Club</a>
+    <a class="help-link" href="/#check-in">Admin</a>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div class="intro-content">
+        <h1>Set up an admin key</h1>
+        <p>Generate a private key in this browser and connect it to your Worker.</p>
+      </div>
+    </section>
+    <section class="card registration key-setup">
+      <p>The new key works after you update the secret in your Cloudflare dashboard. Keep this page open until you save the key.</p>
+      <button id="generate-key" type="button">Generate a new key</button>
+      <ol id="key-steps" class="key-steps" hidden>
+        <li>
+          <label for="new-admin-key">Your new admin key</label>
+          <p>Save this key in your password manager. Use it to unlock the Admin page.</p>
+          <div class="inputs">
+            <input type="password" id="new-admin-key" readonly autocomplete="off" spellcheck="false">
+            <button id="copy-key" type="button">Copy admin key</button>
+          </div>
+        </li>
+        <li>
+          <label for="cloudflare-hash">Cloudflare hash</label>
+          <p>In the Worker’s <strong>Settings → Variables and Secrets</strong>, replace the value of <code>ADMIN_KEY_SHA256</code> with this hash and deploy.</p>
+          <div class="inputs">
+            <input id="cloudflare-hash" readonly autocomplete="off" spellcheck="false">
+            <button id="copy-hash" type="button">Copy hash</button>
+          </div>
+        </li>
+      </ol>
+      <p id="key-setup-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

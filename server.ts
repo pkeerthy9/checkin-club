@@ -35,6 +35,8 @@ const query = {
 }
 const files = new Map([
   ['/', ['public/index.html', 'text/html']],
+  ['/admin-key-setup', ['public/admin-key-setup.html', 'text/html']],
+  ['/admin-key-setup.js', ['public/admin-key-setup.js', 'text/javascript']],
   ['/style.css', ['public/style.css', 'text/css']],
   ['/app.js', ['public/app.js', 'text/javascript']],
   ['/help.js', ['public/help.js', 'text/javascript']],
