@@ -259,7 +259,7 @@ summary { cursor: pointer; width: fit-content; font-weight: 750; }
 
 #event-form textarea { display: block; width: 100%; margin-bottom: 12px; border: 1px solid var(--field-line); border-radius: 10px; padding: 10px; font: inherit; resize: vertical; background: var(--input); color: var(--ink); }
 .remember { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.remember input { flex: none; min-height: auto; }
+.remember input { flex: none; width: 1rem; height: 1rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 #event-list .event-info, #detail-description, #moderation-details { overflow-wrap: anywhere; }
 #detail-description, #moderation-details { white-space: pre-line; }
 .moderation { margin-bottom: 16px; }
