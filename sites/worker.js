@@ -1,14 +1,24 @@
 import { handleApi } from '../api.js'
 import assets from 'check-in-assets'
 
-async function hasAdminKey(request, expected) {
+const keyPattern = /^[0-9a-f]{64}$/
+
+function adminConfigured(env) {
+  return keyPattern.test(env.ADMIN_KEY || env.ADMIN_KEY_SHA256 || '')
+}
+
+async function hasAdminKey(request, env) {
   const header = request.headers.get('Authorization') || ''
-  if (!/^[0-9a-f]{64}$/.test(expected || '') || !/^Bearer [0-9a-f]{64}$/.test(header)) return false
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(header.slice(7)))
-  const bytes = new Uint8Array(hash)
+  if (!adminConfigured(env) || !/^Bearer [0-9a-f]{64}$/.test(header)) return false
+  const supplied = header.slice(7)
+  const expected = env.ADMIN_KEY || env.ADMIN_KEY_SHA256
+  const candidate = env.ADMIN_KEY ? supplied : Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(supplied))),
+    byte => byte.toString(16).padStart(2, '0'),
+  ).join('')
   let difference = 0
-  for (let i = 0; i < bytes.length; i++) {
-    difference |= bytes[i] ^ Number.parseInt(expected.slice(i * 2, i * 2 + 2), 16)
+  for (let i = 0; i < candidate.length; i++) {
+    difference |= candidate.charCodeAt(i) ^ expected.charCodeAt(i)
   }
   return difference === 0
 }
@@ -28,7 +38,13 @@ export default {
       all: async (sql, ...values) => (await env.DB.prepare(sql).bind(...values).all()).results,
     }
     try {
-      const isAdmin = await hasAdminKey(request, env.ADMIN_KEY_SHA256)
+      if (path === '/api/admin/events' && !adminConfigured(env)) {
+        return Response.json({ message: 'Admin access is not configured. Add the ADMIN_KEY secret in Cloudflare, then deploy.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        })
+      }
+      const isAdmin = await hasAdminKey(request, env)
       return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME })
     } catch (error) {
       console.error(error)

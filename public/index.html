@@ -170,24 +170,23 @@
   </section>
   <div id="check-in" hidden>
   <a class="back-link" href="#events">Back to events</a>
-  <section class="intro">
+  <section class="intro admin-intro">
     <div class="intro-content">
-      <h1 id="event" tabindex="-1">Admin check-in</h1>
-      <p>Scan passes and track arrivals at the door.</p>
+      <h1 id="event" tabindex="-1">Admin dashboard</h1>
+      <p>Review events, manage attendee lists, and run QR check-in.</p>
     </div>
-    <div class="hero-art" aria-hidden="true">
-        <span class="art-spark art-spark-large">✦</span>
-        <span class="art-spark art-spark-small">✧</span>
-        <span class="art-ticket"><span class="ticket-stamp">★</span></span>
-        <span class="art-buddy"><span class="buddy-face"></span></span>
-      </div>
   </section>
-  <form id="access" class="card registration" hidden>
+  <form id="access" class="card admin-sign-in" hidden>
+    <h2>Sign in to CheckIn Club</h2>
     <label for="key">Admin access key</label>
-    <div class="inputs"><input id="key" type="password" autocomplete="current-password" required><button>Unlock desk</button></div>
+    <div class="admin-key-field">
+      <input id="key" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+      <button id="toggle-admin-key" type="button" class="secondary" aria-controls="key" aria-pressed="false">Show key</button>
+    </div>
     <label class="remember"><input id="remember-admin" type="checkbox"> Keep the desk unlocked in this tab</label>
-    <p class="muted">Site owner? <a href="/admin-key-setup">Set up a new admin key</a>.</p>
+    <button id="admin-unlock">Unlock desk</button>
     <p id="access-message" role="status"></p>
+    <p class="muted">Site owner? <a href="/admin-key-setup">Set up a new admin key</a>.</p>
   </form>
   <p id="connection" role="status" hidden></p>
   <div id="desk" hidden>

@@ -22,7 +22,7 @@
       </div>
     </section>
     <section class="card registration key-setup">
-      <p>The new key works after you update the secret in your Cloudflare dashboard. Keep this page open until you save the key.</p>
+      <p>Use the same key in Cloudflare and on the Admin page. Keep this page open until you save the key.</p>
       <button id="generate-key" type="button">Generate a new key</button>
       <ol id="key-steps" class="key-steps" hidden>
         <li>
@@ -34,12 +34,12 @@
           </div>
         </li>
         <li>
-          <label for="cloudflare-hash">Cloudflare hash</label>
-          <p>In the Worker’s <strong>Settings → Variables and Secrets</strong>, replace the value of <code>ADMIN_KEY_SHA256</code> with this hash and deploy.</p>
-          <div class="inputs">
-            <input id="cloudflare-hash" readonly autocomplete="off" spellcheck="false">
-            <button id="copy-hash" type="button">Copy hash</button>
-          </div>
+          <strong>Set the production secret</strong>
+          <p>In Cloudflare, open your <strong>checkin-club Worker → Settings → Runtime variables and secrets</strong>. In <strong>Production</strong>, add a secret named <code>ADMIN_KEY</code>. Paste the key you just copied and select <strong>Add variable and deploy</strong>.</p>
+        </li>
+        <li>
+          <strong>Unlock the admin dashboard</strong>
+          <p>After the deployment finishes, paste the same key into <a href="/#check-in">Admin</a>.</p>
         </li>
       </ol>
       <p id="key-setup-status" role="status"></p>

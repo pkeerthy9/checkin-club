@@ -395,3 +395,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .key-steps li + li { margin-top: 20px; }
 .key-steps .inputs input { width: auto; margin: 0; }
 .key-steps input { font-family: ui-monospace, monospace; }
+
+.admin-intro { min-height: 0; padding: clamp(24px, 4vw, 42px); background: var(--surface); border-color: var(--line); }
+.admin-intro .intro-content { max-width: 100%; }
+.admin-intro h1 { font-family: system-ui, sans-serif; font-size: clamp(1.9rem, 4.5vw, 3rem); letter-spacing: -.045em; }
+.admin-sign-in { width: min(100%, 520px); margin-bottom: 24px; }
+.admin-sign-in h2 { margin-bottom: 20px; }
+.admin-key-field { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-key-field input { flex: 1 1 180px; width: 0; }
+.admin-key-field button { flex: 0 0 auto; }
+.admin-sign-in .remember { margin-block: 14px; font-size: .9rem; }
+#admin-unlock { width: 100%; }
+#access-message:empty { display: none; }
+.admin-sign-in .muted { margin-top: 14px; font-size: .9rem; }

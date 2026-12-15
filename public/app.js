@@ -247,17 +247,36 @@ el('manual').addEventListener('submit', event => {
   void submitCode(el('code').value)
 })
 el('search').addEventListener('input', renderRoster)
+function showAdminKey(show) {
+  el('key').type = show ? 'text' : 'password'
+  el('toggle-admin-key').textContent = show ? 'Hide key' : 'Show key'
+  el('toggle-admin-key').setAttribute('aria-pressed', String(show))
+}
+
+el('toggle-admin-key').addEventListener('click', () => showAdminKey(el('key').type === 'password'))
 el('access').addEventListener('submit', async event => {
   event.preventDefault()
+  const unlock = el('admin-unlock')
+  if (unlock.disabled) return
+  const message = el('access-message')
   adminKey = el('key').value.trim()
   deskVersion++
-  if (await loadAdminEvents() && await refresh()) {
-    if (el('remember-admin').checked) saveStored(sessionStorage, adminSessionKey, adminKey)
-    el('key').value = ''
-    el('access-message').textContent = ''
-  } else {
-    el('key').value = ''
-    el('access-message').textContent = 'Could not unlock the desk. Check the key and try again.'
+  message.textContent = ''
+  el('connection').hidden = true
+  unlock.disabled = true
+  unlock.textContent = 'Checking key…'
+  try {
+    if (await loadAdminEvents() && await refresh()) {
+      if (el('remember-admin').checked) saveStored(sessionStorage, adminSessionKey, adminKey)
+      el('key').value = ''
+      showAdminKey(false)
+      el('event').focus()
+    } else if (!message.textContent && el('connection').hidden) {
+      message.textContent = 'That key didn’t match. Use the same key saved as ADMIN_KEY in the Worker’s Production secrets.'
+    }
+  } finally {
+    unlock.disabled = false
+    unlock.textContent = 'Unlock desk'
   }
 })
 
@@ -531,6 +550,13 @@ async function loadAdminEvents() {
     if (key !== adminKey) return false
     if (response.status === 401) {
       lockDesk()
+      return false
+    }
+    if (response.status === 503) {
+      const data = await response.json()
+      if (key !== adminKey) return false
+      lockDesk()
+      el('access-message').textContent = data.message
       return false
     }
     if (!response.ok) throw new Error('Admin events unavailable')

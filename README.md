@@ -37,7 +37,7 @@ npx wrangler login
 npm run deploy:worker
 ```
 
-Open `/admin-key-setup` on the deployed Worker to generate an admin key and its SHA-256 hash in your browser. Add the hash as the runtime secret `ADMIN_KEY_SHA256` under the Worker's **Settings → Variables and Secrets**. Hash the key text without a trailing newline. Keep the original key private and enter it on the Admin page. Only requests with the correct key can access the roster or record check-ins. Local Node.js startup uses `ADMIN_KEY` directly.
+Open `/admin-key-setup` to generate a private key in your browser. In Cloudflare, add it as the Production runtime secret `ADMIN_KEY` and deploy. Use the same key on the Admin page. A configured `ADMIN_KEY` takes precedence over the legacy `ADMIN_KEY_SHA256` setting. Local Node.js startup uses `ADMIN_KEY` directly.
 
 ## Duplicate scans
 
