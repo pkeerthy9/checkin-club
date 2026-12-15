@@ -176,12 +176,17 @@
       <p>Review events, manage attendee lists, and run QR check-in.</p>
     </div>
   </section>
-  <section id="github-access" class="card admin-sign-in" hidden>
+  <form id="password-access" class="card admin-sign-in" hidden>
     <h2>Sign in to CheckIn Club</h2>
-    <p>Use the GitHub account that owns CheckIn Club.</p>
-    <a class="button" id="github-sign-in" href="/auth/github">Sign in with GitHub</a>
-    <p id="github-message" role="status"></p>
-  </section>
+    <div id="password-fields">
+      <label for="admin-username">Username</label>
+      <input id="admin-username" value="admin" autocomplete="username" autocapitalize="none" required>
+      <label for="admin-password">Password</label>
+      <input id="admin-password" type="password" autocomplete="current-password" maxlength="128" required>
+      <button id="password-submit">Sign in</button>
+    </div>
+    <p id="password-message" role="status"></p>
+  </form>
   <form id="access" class="card admin-sign-in" hidden>
     <h2>Sign in to CheckIn Club</h2>
     <label for="key">Admin access key</label>

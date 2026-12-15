@@ -1,38 +1,34 @@
 const origin = 'https://checkin-club.checkinclub-apps.workers.dev'
-const callbackUrl = origin + '/auth/github/callback'
-const adminId = 238799950
-const stateCookie = '__Host-checkin-oauth'
 const sessionCookie = '__Host-checkin-admin'
 const encoder = new TextEncoder()
 const lifetime = 8 * 60 * 60
+const attemptWindow = 15 * 60
+const attemptLimit = 8
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)))
 
 function configured(env) {
-  return Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET)
+  return typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length >= 16 && env.ADMIN_PASSWORD.length <= 128
 }
 
 function cookie(request, name) {
-  const header = request.headers.get('Cookie') || ''
-  return header.split(';').map(value => value.trim())
+  return (request.headers.get('Cookie') || '').split(';').map(value => value.trim())
     .find(value => value.startsWith(name + '='))?.slice(name.length + 1) || ''
 }
 
-function setCookie(name, value, maxAge, sameSite = 'Lax') {
-  return name + '=' + value + '; Path=/; Max-Age=' + maxAge + '; Secure; HttpOnly; SameSite=' + sameSite
+function setCookie(value, maxAge) {
+  return sessionCookie + '=' + value + '; Path=/; Max-Age=' + maxAge + '; Secure; HttpOnly; SameSite=Strict'
 }
 
-function redirect(location, cookies = []) {
-  const headers = new Headers({ Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
-  for (const value of cookies) headers.append('Set-Cookie', value)
-  return new Response(null, { status: 303, headers })
-}
-
-const returnToAdmin = status => '/?admin_login=' + status + '#check-in'
-const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+const json = (data, status = 200, headers = {}) => Response.json(data, {
+  status, headers: { ...headers, 'Cache-Control': 'no-store' },
+})
 
 async function signingKey(env, usage) {
-  return crypto.subtle.importKey('raw', encoder.encode(env.GITHUB_CLIENT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, [usage])
+  return crypto.subtle.importKey('raw', encoder.encode(env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, [usage])
+}
+async function sign(env, value) {
+  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(env, 'sign'), encoder.encode(value))))
 }
 
 export async function hasAdminSession(request, env) {
@@ -46,57 +42,76 @@ export async function hasAdminSession(request, env) {
   return crypto.subtle.verify('HMAC', await signingKey(env, 'verify'), bytes, encoder.encode('checkin-admin:' + expires + '.' + nonce))
 }
 
+async function readLogin(request) {
+  const reader = request.body?.getReader()
+  if (!reader) return null
+  const decoder = new TextDecoder()
+  let size = 0
+  let content = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > 2048) {
+      await reader.cancel()
+      return null
+    }
+    content += decoder.decode(value, { stream: true })
+  }
+  try { return JSON.parse(content + decoder.decode()) } catch { return null }
+}
+
+async function checkPassword(expected, supplied) {
+  const [left, right] = await Promise.all([expected, supplied].map(async value =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
+  ))
+  let difference = 0
+  for (let i = 0; i < left.length; i++) difference |= left[i] ^ right[i]
+  return difference === 0
+}
+
 export async function adminAuth(request, env) {
   const url = new URL(request.url)
   if (url.pathname === '/api/admin/session' && request.method === 'GET') {
-    return json({ mode: 'github', configured: configured(env) && url.origin === origin, signedIn: await hasAdminSession(request, env) })
+    return json({ mode: 'password', configured: configured(env) && url.origin === origin, signedIn: await hasAdminSession(request, env) })
   }
-  if (url.pathname === '/auth/logout' && request.method === 'POST') {
-    if (request.headers.get('Origin') !== origin || url.origin !== origin) return json({ message: 'Invalid origin.' }, 403)
-    return new Response(null, { status: 204, headers: {
-      'Set-Cookie': setCookie(sessionCookie, '', 0, 'Strict'), 'Cache-Control': 'no-store',
-    } })
+  if (url.pathname === '/admin-key-setup' && request.method === 'GET') {
+    return new Response(null, { status: 303, headers: { Location: '/#check-in', 'Cache-Control': 'no-store' } })
   }
-  if (url.pathname === '/admin-key-setup' && request.method === 'GET') return redirect('/#check-in')
-  if (request.method !== 'GET' || !['/auth/github', '/auth/github/callback'].includes(url.pathname)) return null
-  if (!configured(env) || url.origin !== origin) return redirect(returnToAdmin('setup'))
-  if (url.pathname === '/auth/github') {
-    const state = random()
-    const verifier = random()
-    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier)))
-    const challenge = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-    const signIn = new URL('https://github.com/login/oauth/authorize')
-    signIn.search = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: callbackUrl,
-      state, code_challenge: challenge, code_challenge_method: 'S256' })
-    return redirect(signIn.href, [setCookie(stateCookie, state + '.' + verifier, 600)])
+  if (!['/auth/login', '/auth/logout'].includes(url.pathname) || request.method !== 'POST') return null
+  if (request.headers.get('Origin') !== origin || url.origin !== origin) return json({ message: 'Invalid request origin.' }, 403)
+  if (url.pathname === '/auth/logout') {
+    return new Response(null, { status: 204, headers: { 'Set-Cookie': setCookie('', 0), 'Cache-Control': 'no-store' } })
+  }
+  if (!configured(env)) return json({ message: 'The site owner needs to add the ADMIN_PASSWORD secret in Cloudflare.' }, 503)
+
+  const submitted = await readLogin(request)
+  if (typeof submitted?.username !== 'string' || typeof submitted?.password !== 'string' ||
+      submitted.username.length > 64 || submitted.password.length > 128) {
+    return json({ message: 'Enter your username and password.' }, 400)
   }
 
-  const cleared = setCookie(stateCookie, '', 0)
-  const [state, verifier] = cookie(request, stateCookie).split('.')
-  const code = url.searchParams.get('code')
-  if (!state || !verifier || state !== url.searchParams.get('state') || !code) {
-    return redirect(returnToAdmin('retry'), [cleared])
+  const now = Math.floor(Date.now() / 1000)
+  const client = await sign(env, 'checkin-login-client:' + (request.headers.get('CF-Connecting-IP') || 'unknown'))
+  const [, counted] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM admin_login_attempts WHERE expires_at <= ?').bind(now),
+    env.DB.prepare(`
+      INSERT INTO admin_login_attempts (client, attempts, expires_at) VALUES (?, 1, ?)
+      ON CONFLICT (client) DO UPDATE SET attempts = MIN(attempts + 1, ?)
+      RETURNING attempts, expires_at
+    `).bind(client, now + attemptWindow, attemptLimit + 1),
+  ])
+  const attempt = counted.results[0]
+  if (attempt.attempts > attemptLimit) {
+    return json({ message: 'Too many sign-in attempts. Wait 15 minutes and try again.' }, 429, {
+      'Retry-After': String(attempt.expires_at - now),
+    })
   }
-  try {
-    const exchange = await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET,
-        code, code_verifier: verifier, redirect_uri: callbackUrl }),
-    })
-    const token = (await exchange.json()).access_token
-    if (!exchange.ok || typeof token !== 'string' || !token) return redirect(returnToAdmin('retry'), [cleared])
-    const profile = await fetch('https://api.github.com/user', {
-      headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'User-Agent': 'CheckIn-Club' },
-    })
-    if (!profile.ok) return redirect(returnToAdmin('retry'), [cleared])
-    if ((await profile.json()).id !== adminId) return redirect(returnToAdmin('denied'), [cleared])
 
-    const payload = (Math.floor(Date.now() / 1000) + lifetime) + '.' + random()
-    const signature = hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(env, 'sign'),
-      encoder.encode('checkin-admin:' + payload))))
-    return redirect('/#check-in', [cleared, setCookie(sessionCookie, payload + '.' + signature, lifetime)])
-  } catch {
-    return redirect(returnToAdmin('retry'), [cleared])
-  }
+  const correct = await checkPassword(env.ADMIN_PASSWORD, submitted.password)
+  if (!correct || submitted.username.trim() !== 'admin') return json({ message: 'The username or password did not match.' }, 401)
+  await env.DB.prepare('DELETE FROM admin_login_attempts WHERE client = ?').bind(client).run()
+  const payload = (now + lifetime) + '.' + random()
+  const signature = await sign(env, 'checkin-admin:' + payload)
+  return json({ signedIn: true }, 200, { 'Set-Cookie': setCookie(payload + '.' + signature, lifetime) })
 }

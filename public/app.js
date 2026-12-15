@@ -91,7 +91,7 @@ function lockDesk() {
   renderRoster()
   el('desk').hidden = true
   el('access').hidden = adminMode !== 'local'
-  el('github-access').hidden = adminMode !== 'github'
+  el('password-access').hidden = adminMode !== 'password'
   el('connection').hidden = true
   el('code').value = ''
   el('search').value = ''
@@ -117,7 +117,7 @@ async function refresh() {
     el('arrived').textContent = arrived
     el('pending').textContent = roster.length - arrived
     el('access').hidden = true
-    el('github-access').hidden = true
+    el('password-access').hidden = true
     el('desk').hidden = false
     el('connection').hidden = true
     if (rosterChanged || !el('attendees').children.length) renderRoster()
@@ -287,12 +287,12 @@ el('lock-desk').addEventListener('click', async () => {
   const button = el('lock-desk')
   button.disabled = true
   try {
-    if (adminMode === 'github') {
+    if (adminMode === 'password') {
       const response = await fetch('/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error('Could not sign out')
     }
     lockDesk()
-    el(adminMode === 'github' ? 'github-sign-in' : 'key').focus()
+    el(adminMode === 'password' ? 'admin-username' : 'key').focus()
   } catch {
     el('connection').hidden = false
     el('connection').textContent = 'Could not sign out. Try again.'
@@ -313,33 +313,56 @@ async function openAdmin() {
     }
     if (!response.ok) throw new Error('Admin session unavailable')
     const session = await response.json()
-    if (session.mode !== 'github') throw new Error('Unknown admin sign-in')
+    if (session.mode !== 'password') throw new Error('Unknown admin sign-in')
     if (!['#check-in', '#how-it-works'].includes(location.hash)) return
-    adminMode = 'github'
+    adminMode = 'password'
     adminKey = ''
     saveStored(sessionStorage, adminSessionKey, null)
     el('lock-desk').textContent = 'Sign out'
-    el('github-sign-in').hidden = !session.configured
+    el('password-fields').hidden = !session.configured
     if (session.signedIn && await loadAdminEvents()) {
       await refresh()
       return
     }
     lockDesk()
-    const url = new URL(location.href)
-    const messages = {
-      denied: 'That GitHub account does not have admin access. Sign in as pkeerthy9.',
-      retry: 'GitHub sign-in could not be completed. Try again.',
-    }
-    el('github-message').textContent = !session.configured
-      ? 'The site owner needs to finish connecting GitHub sign-in.'
-      : messages[url.searchParams.get('admin_login')] || ''
-    if (url.searchParams.delete('admin_login')) history.replaceState(null, '', url)
+    el('password-message').textContent = session.configured ? ''
+      : 'Setup required: add the ADMIN_PASSWORD secret in Cloudflare to enable admin sign-in.'
   } catch {
     if (!['#check-in', '#how-it-works'].includes(location.hash)) return
     el('connection').hidden = false
     el('connection').textContent = 'Could not check your admin session. Refresh the page to try again.'
   }
 }
+
+el('password-access').addEventListener('submit', async event => {
+  event.preventDefault()
+  const submit = el('password-submit')
+  const message = el('password-message')
+  if (submit.disabled || el('password-fields').hidden) return
+  submit.disabled = true
+  message.textContent = ''
+  try {
+    const response = await fetch('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: el('admin-username').value,
+        password: el('admin-password').value,
+      }),
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      message.textContent = result.message || 'Could not sign in.'
+      return
+    }
+    el('admin-password').value = ''
+    if (await loadAdminEvents() && await refresh()) el('event').focus()
+  } catch {
+    message.textContent = 'Could not reach CheckIn Club. Try again.'
+  } finally {
+    submit.disabled = false
+  }
+})
 
 function registrationEvent() {
   return events.find(event => '#register/' + event.id === location.hash)
@@ -631,7 +654,7 @@ async function loadAdminEvents() {
     if (key !== adminKey || version !== deskVersion) return false
     if (el('desk').hidden) {
       el('access').hidden = adminMode !== 'local'
-      el('github-access').hidden = adminMode !== 'github'
+      el('password-access').hidden = adminMode !== 'password'
       el('connection').hidden = false
       el('connection').textContent = 'Could not load the admin desk. Try again.'
     } else {

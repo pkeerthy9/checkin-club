@@ -25,7 +25,7 @@
     },
     {
       match: /\b(admin|owner)\b.*\b(key|code|password|login|sign)\b|\b(key|password|login)\b.*\b(admin|owner)\b/,
-      reply: 'Open Admin and select Sign in with GitHub. Only the site owner’s GitHub account can access the dashboard.',
+      reply: 'Open Admin and sign in with the username admin and the site owner’s password. Keep the password private.',
       links: [['Open Admin', '#check-in']],
     },
     {

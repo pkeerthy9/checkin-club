@@ -408,3 +408,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 #admin-unlock { width: 100%; }
 #access-message:empty { display: none; }
 .admin-sign-in .muted { margin-top: 14px; font-size: .9rem; }
+
+#password-fields input { display: block; width: 100%; margin-bottom: 14px; }
+#password-submit { width: 100%; }
+#password-message { color: var(--error); }
+#password-message:empty { display: none; }
