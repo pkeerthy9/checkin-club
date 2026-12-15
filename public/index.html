@@ -176,6 +176,12 @@
       <p>Review events, manage attendee lists, and run QR check-in.</p>
     </div>
   </section>
+  <section id="github-access" class="card admin-sign-in" hidden>
+    <h2>Sign in to CheckIn Club</h2>
+    <p>Use the GitHub account that owns CheckIn Club.</p>
+    <a class="button" id="github-sign-in" href="/auth/github">Sign in with GitHub</a>
+    <p id="github-message" role="status"></p>
+  </section>
   <form id="access" class="card admin-sign-in" hidden>
     <h2>Sign in to CheckIn Club</h2>
     <label for="key">Admin access key</label>
@@ -186,7 +192,6 @@
     <label class="remember"><input id="remember-admin" type="checkbox"> Keep the desk unlocked in this tab</label>
     <button id="admin-unlock">Unlock desk</button>
     <p id="access-message" role="status"></p>
-    <p class="muted">Site owner? <a href="/admin-key-setup">Set up a new admin key</a>.</p>
   </form>
   <p id="connection" role="status" hidden></p>
   <div id="desk" hidden>

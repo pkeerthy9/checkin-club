@@ -1,27 +1,6 @@
 import { handleApi } from '../api.js'
 import assets from 'check-in-assets'
-
-const keyPattern = /^[0-9a-f]{64}$/
-
-function adminConfigured(env) {
-  return keyPattern.test(env.ADMIN_KEY || env.ADMIN_KEY_SHA256 || '')
-}
-
-async function hasAdminKey(request, env) {
-  const header = request.headers.get('Authorization') || ''
-  if (!adminConfigured(env) || !/^Bearer [0-9a-f]{64}$/.test(header)) return false
-  const supplied = header.slice(7)
-  const expected = env.ADMIN_KEY || env.ADMIN_KEY_SHA256
-  const candidate = env.ADMIN_KEY ? supplied : Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(supplied))),
-    byte => byte.toString(16).padStart(2, '0'),
-  ).join('')
-  let difference = 0
-  for (let i = 0; i < candidate.length; i++) {
-    difference |= candidate.charCodeAt(i) ^ expected.charCodeAt(i)
-  }
-  return difference === 0
-}
+import { adminAuth, hasAdminSession } from './admin-auth.js'
 
 export default {
   async fetch(request, env) {
@@ -38,13 +17,12 @@ export default {
       all: async (sql, ...values) => (await env.DB.prepare(sql).bind(...values).all()).results,
     }
     try {
-      if (path === '/api/admin/events' && !adminConfigured(env)) {
-        return Response.json({ message: 'Admin access is not configured. Add the ADMIN_KEY secret in Cloudflare, then deploy.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        })
+      const authResponse = await adminAuth(request, env)
+      if (authResponse) return authResponse
+      const isAdmin = await hasAdminSession(request, env)
+      if (isAdmin && request.method !== 'GET' && request.headers.get('Origin') !== new URL(request.url).origin) {
+        return Response.json({ message: 'Invalid request origin.' }, { status: 403 })
       }
-      const isAdmin = await hasAdminKey(request, env)
       return await handleApi(request, { query, isAdmin, event: env.EVENT_NAME })
     } catch (error) {
       console.error(error)

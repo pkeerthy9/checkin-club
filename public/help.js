@@ -25,7 +25,7 @@
     },
     {
       match: /\b(admin|owner)\b.*\b(key|code|password|login|sign)\b|\b(key|password|login)\b.*\b(admin|owner)\b/,
-      reply: 'The Admin desk uses the site owner’s private access key. Open Admin and paste the key you were given. If you need it again, contact the site owner privately. Keep keys out of this chat.',
+      reply: 'Open Admin and select Sign in with GitHub. Only the site owner’s GitHub account can access the dashboard.',
       links: [['Open Admin', '#check-in']],
     },
     {

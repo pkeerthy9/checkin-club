@@ -15,6 +15,7 @@ const adminSessionKey = 'checkin-admin-session'
 const organizerSessionKey = 'checkin-organizer-session'
 const passStorageKey = id => 'checkin-pass-' + id
 
+let adminMode = 'unknown'
 let adminKey = readStored(sessionStorage, adminSessionKey) || ''
 let organizerKey = readStored(sessionStorage, organizerSessionKey) || ''
 let organizerEvent = null
@@ -41,7 +42,7 @@ function feedback(message, error = false) {
 
 function api(path, options = {}) {
   const headers = { ...options.headers }
-  if (adminKey && /^(attendees|check-in)\?|^admin\//.test(path)) headers.Authorization = 'Bearer ' + adminKey
+  if (adminMode === 'local' && adminKey && /^(attendees|check-in)\?|^admin\//.test(path)) headers.Authorization = 'Bearer ' + adminKey
   return fetch('/api/' + path, { ...options, headers })
 }
 
@@ -89,7 +90,8 @@ function lockDesk() {
   roster = []
   renderRoster()
   el('desk').hidden = true
-  el('access').hidden = false
+  el('access').hidden = adminMode !== 'local'
+  el('github-access').hidden = adminMode !== 'github'
   el('connection').hidden = true
   el('code').value = ''
   el('search').value = ''
@@ -115,6 +117,7 @@ async function refresh() {
     el('arrived').textContent = arrived
     el('pending').textContent = roster.length - arrived
     el('access').hidden = true
+    el('github-access').hidden = true
     el('desk').hidden = false
     el('connection').hidden = true
     if (rosterChanged || !el('attendees').children.length) renderRoster()
@@ -280,10 +283,63 @@ el('access').addEventListener('submit', async event => {
   }
 })
 
-el('lock-desk').addEventListener('click', () => {
-  lockDesk()
-  el('key').focus()
+el('lock-desk').addEventListener('click', async () => {
+  const button = el('lock-desk')
+  button.disabled = true
+  try {
+    if (adminMode === 'github') {
+      const response = await fetch('/auth/logout', { method: 'POST' })
+      if (!response.ok) throw new Error('Could not sign out')
+    }
+    lockDesk()
+    el(adminMode === 'github' ? 'github-sign-in' : 'key').focus()
+  } catch {
+    el('connection').hidden = false
+    el('connection').textContent = 'Could not sign out. Try again.'
+  } finally {
+    button.disabled = false
+  }
 })
+
+async function openAdmin() {
+  try {
+    const response = await api('admin/session')
+    if (!['#check-in', '#how-it-works'].includes(location.hash)) return
+    if (response.status === 401 || response.status === 404) {
+      adminMode = 'local'
+      if (adminKey) { if (await loadAdminEvents()) await refresh() }
+      else lockDesk()
+      return
+    }
+    if (!response.ok) throw new Error('Admin session unavailable')
+    const session = await response.json()
+    if (session.mode !== 'github') throw new Error('Unknown admin sign-in')
+    if (!['#check-in', '#how-it-works'].includes(location.hash)) return
+    adminMode = 'github'
+    adminKey = ''
+    saveStored(sessionStorage, adminSessionKey, null)
+    el('lock-desk').textContent = 'Sign out'
+    el('github-sign-in').hidden = !session.configured
+    if (session.signedIn && await loadAdminEvents()) {
+      await refresh()
+      return
+    }
+    lockDesk()
+    const url = new URL(location.href)
+    const messages = {
+      denied: 'That GitHub account does not have admin access. Sign in as pkeerthy9.',
+      retry: 'GitHub sign-in could not be completed. Try again.',
+    }
+    el('github-message').textContent = !session.configured
+      ? 'The site owner needs to finish connecting GitHub sign-in.'
+      : messages[url.searchParams.get('admin_login')] || ''
+    if (url.searchParams.delete('admin_login')) history.replaceState(null, '', url)
+  } catch {
+    if (!['#check-in', '#how-it-works'].includes(location.hash)) return
+    el('connection').hidden = false
+    el('connection').textContent = 'Could not check your admin session. Refresh the page to try again.'
+  }
+}
 
 function registrationEvent() {
   return events.find(event => '#register/' + event.id === location.hash)
@@ -545,23 +601,24 @@ function showModeration() {
 
 async function loadAdminEvents() {
   const key = adminKey
+  const version = deskVersion
   try {
     const response = await api('admin/events')
-    if (key !== adminKey) return false
+    if (key !== adminKey || version !== deskVersion) return false
     if (response.status === 401) {
       lockDesk()
       return false
     }
     if (response.status === 503) {
       const data = await response.json()
-      if (key !== adminKey) return false
+      if (key !== adminKey || version !== deskVersion) return false
       lockDesk()
       el('access-message').textContent = data.message
       return false
     }
     if (!response.ok) throw new Error('Admin events unavailable')
     const nextEvents = (await response.json()).events
-    if (key !== adminKey) return false
+    if (key !== adminKey || version !== deskVersion) return false
     if (JSON.stringify(nextEvents) === JSON.stringify(adminEvents)) return true
     adminEvents = nextEvents
     renderReviewQueue()
@@ -571,9 +628,10 @@ async function loadAdminEvents() {
     showModeration()
     return true
   } catch {
-    if (key !== adminKey) return false
+    if (key !== adminKey || version !== deskVersion) return false
     if (el('desk').hidden) {
-      el('access').hidden = false
+      el('access').hidden = adminMode !== 'local'
+      el('github-access').hidden = adminMode !== 'github'
       el('connection').hidden = false
       el('connection').textContent = 'Could not load the admin desk. Try again.'
     } else {
@@ -932,8 +990,7 @@ function showPage(moveFocus = false) {
     renderPass(selected)
   }
 
-  if (showAdmin && adminKey) void loadAdminEvents().then(ready => ready && refresh())
-  else if (showAdmin) lockDesk()
+  if (showAdmin) void openAdmin()
   else {
     deskVersion++
     stopCamera()

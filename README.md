@@ -37,7 +37,7 @@ npx wrangler login
 npm run deploy:worker
 ```
 
-Open `/admin-key-setup` to generate a private key in your browser. In Cloudflare, add it as the Production runtime secret `ADMIN_KEY` and deploy. Use the same key on the Admin page. A configured `ADMIN_KEY` takes precedence over the legacy `ADMIN_KEY_SHA256` setting. Local Node.js startup uses `ADMIN_KEY` directly.
+Create a GitHub OAuth App under **GitHub Settings → Developer settings → OAuth Apps**. Use `https://checkin-club.checkinclub-apps.workers.dev` as its homepage and `https://checkin-club.checkinclub-apps.workers.dev/auth/github/callback` as the callback URL. Add its Client ID and Client Secret to Cloudflare's Production runtime variables as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (mark the latter as Secret). Sign in with the authorized GitHub account. Local Node.js development continues to use `ADMIN_KEY`.
 
 ## Duplicate scans
 
