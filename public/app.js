@@ -601,6 +601,7 @@ function showModeration() {
   el('moderation-details').textContent = [
     event.deleted_at ? 'Deleted' : event.status[0].toUpperCase() + event.status.slice(1),
     details.name, eventSchedule(details), details.venue, details.description, details.contact,
+    { managed: 'Requested: Managed event (₹999)', live: 'Requested: Live support (₹2,499)' }[event.organizer_plan],
   ].filter(Boolean).join('\n')
   const deleted = Boolean(event.deleted_at)
   el('draft-note').hidden = deleted || !event.draft || event.status !== 'published'
@@ -820,6 +821,8 @@ async function loadCounts() {
 
 function stopEditing() {
   editingEvent = false
+  el('event-plan-field').hidden = false
+  el('event-plan').disabled = false
   el('event-form').reset()
   clearPoster(el('poster-upload-preview'))
   el('remove-poster-label').hidden = true
@@ -850,6 +853,8 @@ el('lock-counts').addEventListener('click', () => {
 el('edit-event').addEventListener('click', () => {
   if (!organizerEvent) return
   editingEvent = true
+  el('event-plan-field').hidden = true
+  el('event-plan').disabled = true
   const event = organizerEvent.draft || organizerEvent
   el('remove-poster-label').hidden = !event.has_poster
   el('remove-poster').checked = false
@@ -986,7 +991,10 @@ el('event-form').addEventListener('submit', async event => {
       setOrganizerKey(result.organizerKey)
       showOrganizerKey()
     }
-    el('event-result').textContent = wasEditing ? result.message : 'Your event is waiting for admin approval.'
+    const requestedSupport = !wasEditing && ['managed', 'live'].includes(body.plan)
+    el('event-result').textContent = requestedSupport
+      ? 'Your event and support request are waiting for admin review.'
+      : (wasEditing ? result.message : 'Your event is waiting for admin approval.')
     await Promise.all([loadEvents(), loadCounts()])
   } catch {
     el('event-result').textContent = 'Could not save the event. Try again.'

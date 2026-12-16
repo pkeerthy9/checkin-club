@@ -169,6 +169,8 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (method === 'POST' && path === '/api/events') {
     const body = await readBody(request, eventBodyLimit)
     const details = eventDetails(body)
+    const plan = body?.plan === undefined ? 'free' : body.plan
+    if (!['free', 'managed', 'live'].includes(plan)) return json(400, { message: 'Choose a valid organizer plan.' })
     const poster = eventPoster(body?.poster)
     if (poster === false) return posterError()
     if (!details) return json(400, { message: eventInstructions })
@@ -176,9 +178,9 @@ export async function handleApi(request, { query, isAdmin, event }) {
     const organizerKey = newKey()
     const created = await query.first(`
       INSERT INTO events (id, name, event_date, event_time, time_zone, venue,
-        description, contact, organizer_key_hash, poster, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
-    `, id, ...details, await keyHash(organizerKey), poster ?? null)
+        description, contact, organizer_key_hash, poster, organizer_plan, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
+    `, id, ...details, await keyHash(organizerKey), poster ?? null, plan)
     return json(201, { event: created, organizerKey })
   }
 
@@ -262,7 +264,7 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (!isAdmin) return json(401, { message: 'Admin access is required.' })
 
   if (method === 'GET' && path === '/api/admin/events') {
-    const events = await query.all(`SELECT ${eventColumns}, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster,
+    const events = await query.all(`SELECT ${eventColumns}, organizer_plan, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster,
       ${reviewColumns('e')} FROM events e ${eventOrder}`)
     return json(200, { events: events.map(row => withReview(publicEvent(row, event))) })
   }
