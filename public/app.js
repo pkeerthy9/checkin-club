@@ -603,6 +603,8 @@ function showModeration() {
     details.name, eventSchedule(details), details.venue, details.description, details.contact,
     { managed: 'Requested: Managed event (₹999)', live: 'Requested: Live support (₹2,499)' }[event.organizer_plan],
   ].filter(Boolean).join('\n')
+  el('organizer-verification').open = event.status === 'pending'
+  el('admin-organizer-proof').textContent = event.organizer_proof || 'No verification details were submitted.'
   const deleted = Boolean(event.deleted_at)
   el('draft-note').hidden = deleted || !event.draft || event.status !== 'published'
   el('approve-event').textContent = event.draft ? 'Approve edits' : 'Approve and publish'
@@ -821,6 +823,8 @@ async function loadCounts() {
 
 function stopEditing() {
   editingEvent = false
+  el('organizer-proof-field').hidden = false
+  el('organizer-proof').disabled = false
   el('event-plan-field').hidden = false
   el('event-plan').disabled = false
   el('event-form').reset()
@@ -841,6 +845,30 @@ el('counts-form').addEventListener('submit', event => {
   showOrganizerKey()
   void loadCounts()
 })
+el('download-attendance').addEventListener('click', async event => {
+  if (!organizerEvent || !organizerKey) return
+  const button = event.currentTarget
+  const key = organizerKey
+  const id = organizerEvent.id
+  button.disabled = true
+  el('counts-message').textContent = ''
+  try {
+    const response = await api('organizer/report', { headers: { Authorization: 'Bearer ' + key } })
+    if (!response.ok) throw new Error('Report unavailable')
+    const blob = await response.blob()
+    if (key !== organizerKey) return
+    const href = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = href
+    link.download = 'attendance-' + id + '.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(href), 1000)
+  } catch {
+    if (key === organizerKey) el('counts-message').textContent = 'Could not download the attendance report. Try again.'
+  } finally {
+    button.disabled = false
+  }
+})
 el('lock-counts').addEventListener('click', () => {
   setOrganizerKey('')
   organizerEvent = null
@@ -853,6 +881,8 @@ el('lock-counts').addEventListener('click', () => {
 el('edit-event').addEventListener('click', () => {
   if (!organizerEvent) return
   editingEvent = true
+  el('organizer-proof-field').hidden = true
+  el('organizer-proof').disabled = true
   el('event-plan-field').hidden = true
   el('event-plan').disabled = true
   const event = organizerEvent.draft || organizerEvent

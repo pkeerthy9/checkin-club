@@ -114,6 +114,11 @@
         <textarea id="program-description" name="description" rows="4" maxlength="1200" required></textarea>
         <label for="program-contact">Public contact email</label>
         <input id="program-contact" name="contact" type="email" maxlength="254" required>
+        <div id="organizer-proof-field">
+          <label for="organizer-proof">Organizer verification details <span class="muted">(optional)</span></label>
+          <textarea id="organizer-proof" name="organizerProof" maxlength="500" rows="3" aria-describedby="organizer-proof-help"></textarea>
+          <p id="organizer-proof-help" class="muted">Share your organization and role, and an official event page or contact the admin can verify independently. Only the site admin sees this information.</p>
+        </div>
         <label for="program-poster">Event poster <span class="muted">(optional)</span></label>
         <input id="program-poster" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="poster-help">
         <p id="poster-help" class="muted">Choose a JPG, PNG, or WebP up to 12 MB. Include key details in the description so everyone can read them.</p>
@@ -148,6 +153,7 @@
             <button id="edit-event" type="button">Edit event</button>
             <button id="toggle-registration" type="button">Close registration</button>
             <button id="organizer-delete" class="danger" type="button">Delete event</button>
+            <button id="download-attendance" type="button">Download attendance CSV</button>
             <button id="lock-counts" type="button">Lock totals</button>
           </div>
         </section>
@@ -243,6 +249,11 @@
       <h2 id="moderation-title" tabindex="-1">Event approval</h2>
       <p id="draft-note" hidden>These are the proposed details. The approved listing stays live until you approve these edits.</p>
       <p id="moderation-details"></p>
+      <details id="organizer-verification" class="card">
+        <summary>Organizer verification</summary>
+        <p id="admin-organizer-proof"></p>
+        <p>Before publishing, confirm the event through the organization’s official site or contact someone through a directory you trust.</p>
+      </details>
       <img id="admin-poster" class="poster-preview" hidden>
       <div class="inputs">
         <button id="approve-event" type="button">Approve and publish</button>

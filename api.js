@@ -169,6 +169,10 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (method === 'POST' && path === '/api/events') {
     const body = await readBody(request, eventBodyLimit)
     const details = eventDetails(body)
+    const organizerProof = body?.organizerProof
+    if (organizerProof !== undefined && (typeof organizerProof !== 'string' || organizerProof.length > 500)) {
+      return json(400, { message: 'Keep organizer verification details within 500 characters.' })
+    }
     const plan = body?.plan === undefined ? 'free' : body.plan
     if (!['free', 'managed', 'live'].includes(plan)) return json(400, { message: 'Choose a valid organizer plan.' })
     const poster = eventPoster(body?.poster)
@@ -178,13 +182,13 @@ export async function handleApi(request, { query, isAdmin, event }) {
     const organizerKey = newKey()
     const created = await query.first(`
       INSERT INTO events (id, name, event_date, event_time, time_zone, venue,
-        description, contact, organizer_key_hash, poster, organizer_plan, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
-    `, id, ...details, await keyHash(organizerKey), poster ?? null, plan)
+        description, contact, organizer_key_hash, poster, organizer_plan, organizer_proof, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING ${eventColumns}
+    `, id, ...details, await keyHash(organizerKey), poster ?? null, plan, organizerProof?.trim() || null)
     return json(201, { event: created, organizerKey })
   }
 
-  if (['/api/organizer/counts', '/api/organizer/event', '/api/organizer/poster'].includes(path)) {
+  if (['/api/organizer/counts', '/api/organizer/report', '/api/organizer/event', '/api/organizer/poster'].includes(path)) {
     const hash = await organizerHash(request)
     if (!hash) return json(401, { message: 'Enter your organizer key.' })
     if (method === 'GET' && path === '/api/organizer/poster') {
@@ -194,7 +198,7 @@ export async function handleApi(request, { query, isAdmin, event }) {
         FROM events WHERE organizer_key_hash = ?
       `, hash))
     }
-    if (method === 'GET' && path === '/api/organizer/counts') {
+    if (method === 'GET' && ['/api/organizer/counts', '/api/organizer/report'].includes(path)) {
       const totals = await query.first(`
         SELECT ${eventColumns.split(', ').map(column => 'e.' + column).join(', ')},
                e.poster IS NOT NULL AS has_poster, ${reviewColumns('e')}, COUNT(r.code) AS registered, COUNT(r.checked_in_at) AS checkedIn
@@ -202,6 +206,17 @@ export async function handleApi(request, { query, isAdmin, event }) {
         WHERE e.organizer_key_hash = ? GROUP BY e.id
       `, hash)
       if (!totals) return json(401, { message: 'This organizer key is invalid.' })
+      if (path === '/api/organizer/report') {
+        const csv = [
+          ['Registered', 'Checked in', 'Still expected', 'Generated at (UTC)'],
+          [totals.registered, totals.checkedIn, totals.registered - totals.checkedIn, new Date().toISOString()],
+        ].map(row => row.join(',')).join('\r\n') + '\r\n'
+        return new Response(csv, { headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="attendance-' + totals.id + '.csv"',
+          'Cache-Control': 'no-store',
+        } })
+      }
       return json(200, withReview(totals))
     }
     if (method === 'POST' && path === '/api/organizer/event') {
@@ -264,7 +279,7 @@ export async function handleApi(request, { query, isAdmin, event }) {
   if (!isAdmin) return json(401, { message: 'Admin access is required.' })
 
   if (method === 'GET' && path === '/api/admin/events') {
-    const events = await query.all(`SELECT ${eventColumns}, organizer_plan, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster,
+    const events = await query.all(`SELECT ${eventColumns}, organizer_plan, organizer_proof, organizer_key_hash IS NOT NULL AS has_organizer, poster IS NOT NULL AS has_poster,
       ${reviewColumns('e')} FROM events e ${eventOrder}`)
     return json(200, { events: events.map(row => withReview(publicEvent(row, event))) })
   }
