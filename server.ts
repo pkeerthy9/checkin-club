@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { Readable } from 'node:stream'
-import { readFile, mkdir } from 'node:fs/promises'
+import { readFile, mkdir, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { timingSafeEqual } from 'node:crypto'
 import { handleApi } from './api.js'
@@ -15,7 +15,9 @@ await mkdir(directory, { recursive: true })
 const db = new DatabaseSync(directory + '/event.db')
 db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
 db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)')
-for (const [version, file] of ['0000_registrations.sql', '0001_events.sql', '0002_event_management.sql', '0003_event_posters.sql', '0004_event_review.sql'].entries()) {
+const migrations = (await readdir('db')).filter(file => /^\d+_.*\.sql$/.test(file)).sort()
+for (const file of migrations) {
+  const version = Number(file.split('_', 1)[0])
   const sql = await readFile('db/' + file, 'utf8')
   db.exec('BEGIN IMMEDIATE')
   try {

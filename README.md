@@ -42,3 +42,7 @@ For hosted admin sign-in, add a Production runtime secret named `ADMIN_PASSWORD`
 ## Duplicate scans
 
 An atomic database update records the arrival only when the pass has no check-in time. Concurrent attempts for the same pass return one success and one duplicate response. Each email address can register once per event.
+
+## Campus pilot and portfolio demo
+
+Use the [pilot guide](docs/pilot.md) to rehearse check-in, collect anonymous results, and record a 90-second walkthrough with sample data. Run `node --test` to check event isolation, duplicate scans, and attendance totals locally.
