@@ -59,7 +59,7 @@
     <div class="intro">
       <div class="intro-content">
         <h1 id="organizer-title" tabindex="-1">Organizer</h1>
-        <p>Submit an event for review and track registration and check-in totals.</p>
+        <p>Publish a free event, share its registration link, and track attendance.</p>
       </div>
       <div class="hero-art" aria-hidden="true">
         <span class="art-spark art-spark-large">✦</span>
@@ -68,39 +68,9 @@
         <span class="art-buddy"><span class="buddy-face"></span></span>
       </div>
     </div>
-    <section class="organizer-pricing" aria-labelledby="pricing-title">
-      <h2 id="pricing-title">Organizer plans</h2>
-      <p>Participants register for free on every plan.</p>
-      <div class="pricing-grid">
-        <article class="card">
-          <h3>Free</h3>
-          <p class="plan-price">₹0</p>
-          <p>Event listing, participant registration, and QR passes.</p>
-        </article>
-        <article class="card">
-          <h3>Managed event</h3>
-          <p class="plan-price">₹999 <span>per event</span></p>
-          <p>Help setting up your event, testing QR check-in, and preparing an attendance report.</p>
-        </article>
-        <article class="card">
-          <h3>Live support</h3>
-          <p class="plan-price">₹2,499 <span>per event</span></p>
-          <p>Everything in Managed event, plus support during check-in at an agreed time.</p>
-        </article>
-      </div>
-    </section>
     <div class="grid organizer-grid">
       <form id="event-form" class="card">
         <h2 id="event-form-title">Submit an event</h2>
-        <div id="event-plan-field">
-          <label for="event-plan">Organizer plan</label>
-          <select id="event-plan" name="plan" aria-describedby="plan-help">
-            <option value="free">Free · ₹0</option>
-            <option value="managed">Managed event · ₹999</option>
-            <option value="live">Live support · ₹2,499</option>
-          </select>
-          <p id="plan-help" class="muted">For paid plans, we’ll use the event contact email below to confirm availability and arrange payment after review.</p>
-        </div>
         <label for="program-name">Event name</label>
         <input id="program-name" name="name" maxlength="100" required>
         <label for="program-date">Event date</label>
@@ -149,7 +119,15 @@
             <div><dt>Checked in</dt><dd id="organizer-arrived"></dd></div>
           </dl>
           <p id="organizer-status"></p>
-          <p><a id="published-event" hidden>Open public registration</a></p>
+          <div id="share-registration" hidden>
+            <label for="registration-link">Public registration link</label>
+            <div class="inputs">
+              <input id="registration-link" readonly spellcheck="false">
+              <button id="copy-registration-link" type="button">Copy link</button>
+            </div>
+            <p><a id="published-event">Open public registration</a></p>
+            <p id="share-message" role="status"></p>
+          </div>
           <div class="inputs">
             <button id="edit-event" type="button">Edit event</button>
             <button id="toggle-registration" type="button">Close registration</button>

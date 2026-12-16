@@ -9,7 +9,7 @@
 
 ## During and after the event
 
-Record anonymous check-in durations from when a pass is presented to when the desk confirms arrival. Note when volunteers need the manual fallback and why. Export the final totals, ask the organizer what caused friction, and ask whether they would pay ₹999 for managed setup at their next event.
+Record anonymous check-in durations from when a pass is presented to when the desk confirms arrival. Note when volunteers need the manual fallback and why. Export the final totals, ask the organizer what caused friction, and ask whether they would use CheckIn Club for their next event.
 
 | Metric | Pilot result |
 | --- | --- |
@@ -20,7 +20,7 @@ Record anonymous check-in durations from when a pass is presented to when the de
 | Median check-in time | |
 | Manual check-ins | |
 | Biggest issue and planned fix | |
-| Would the organizer buy managed setup again? | |
+| Would the organizer use CheckIn Club again? | |
 
 Publish only aggregate results and feedback you have permission to share. Use sample names, emails, and passes in any public recording.
 

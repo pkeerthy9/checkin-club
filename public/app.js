@@ -601,7 +601,6 @@ function showModeration() {
   el('moderation-details').textContent = [
     event.deleted_at ? 'Deleted' : event.status[0].toUpperCase() + event.status.slice(1),
     details.name, eventSchedule(details), details.venue, details.description, details.contact,
-    { managed: 'Requested: Managed event (₹999)', live: 'Requested: Live support (₹2,499)' }[event.organizer_plan],
   ].filter(Boolean).join('\n')
   el('organizer-verification').open = event.status === 'pending'
   el('admin-organizer-proof').textContent = event.organizer_proof || 'No verification details were submitted.'
@@ -810,10 +809,16 @@ async function loadCounts() {
         'Registration ' + (data.registration_open ? 'enabled' : 'closed')].filter(Boolean).join(' · ')
     for (const id of ['edit-event', 'toggle-registration', 'organizer-delete']) el(id).hidden = deleted
     if (deleted && editingEvent) stopEditing()
-    el('published-event').hidden = deleted || data.status !== 'published'
+    const registrationLink = new URL('/#register/' + encodeURIComponent(data.id), location.origin).href
+    const share = el('share-registration')
+    if (el('registration-link').value !== registrationLink || deleted || data.status !== 'published') {
+      el('share-message').textContent = ''
+    }
+    share.hidden = deleted || data.status !== 'published'
+    el('registration-link').value = registrationLink
     const proposed = data.draft || data
     void privatePoster('organizer-poster', { ...data, name: proposed.name, has_poster: proposed.has_poster }, 'organizer/poster', key)
-    el('published-event').href = '#register/' + data.id
+    el('published-event').href = registrationLink
     el('toggle-registration').textContent = data.registration_open ? 'Close registration' : 'Reopen registration'
     el('organizer-counts').hidden = false
   } catch {
@@ -825,8 +830,6 @@ function stopEditing() {
   editingEvent = false
   el('organizer-proof-field').hidden = false
   el('organizer-proof').disabled = false
-  el('event-plan-field').hidden = false
-  el('event-plan').disabled = false
   el('event-form').reset()
   clearPoster(el('poster-upload-preview'))
   el('remove-poster-label').hidden = true
@@ -844,6 +847,21 @@ el('counts-form').addEventListener('submit', event => {
   el('organizer-counts').hidden = true
   showOrganizerKey()
   void loadCounts()
+})
+el('copy-registration-link').addEventListener('click', async () => {
+  const field = el('registration-link')
+  const key = organizerKey
+  const link = field.value
+  try {
+    await navigator.clipboard.writeText(link)
+    if (key === organizerKey && field.value === link && !el('share-registration').hidden) {
+      el('share-message').textContent = 'Registration link copied.'
+    }
+  } catch {
+    if (key !== organizerKey || field.value !== link || el('share-registration').hidden) return
+    field.select()
+    el('share-message').textContent = 'Select and copy the registration link from the field above.'
+  }
 })
 el('download-attendance').addEventListener('click', async event => {
   if (!organizerEvent || !organizerKey) return
@@ -883,8 +901,6 @@ el('edit-event').addEventListener('click', () => {
   editingEvent = true
   el('organizer-proof-field').hidden = true
   el('organizer-proof').disabled = true
-  el('event-plan-field').hidden = true
-  el('event-plan').disabled = true
   const event = organizerEvent.draft || organizerEvent
   el('remove-poster-label').hidden = !event.has_poster
   el('remove-poster').checked = false
@@ -1021,10 +1037,7 @@ el('event-form').addEventListener('submit', async event => {
       setOrganizerKey(result.organizerKey)
       showOrganizerKey()
     }
-    const requestedSupport = !wasEditing && ['managed', 'live'].includes(body.plan)
-    el('event-result').textContent = requestedSupport
-      ? 'Your event and support request are waiting for admin review.'
-      : (wasEditing ? result.message : 'Your event is waiting for admin approval.')
+    el('event-result').textContent = wasEditing ? result.message : 'Your event is waiting for admin approval.'
     await Promise.all([loadEvents(), loadCounts()])
   } catch {
     el('event-result').textContent = 'Could not save the event. Try again.'
@@ -1068,7 +1081,11 @@ function showPage(moveFocus = false) {
 }
 
 window.addEventListener('pagehide', stopCamera)
-window.addEventListener('hashchange', () => showPage(true))
+window.addEventListener('hashchange', async () => {
+  const destination = location.hash
+  if (destination.startsWith('#register/') && !registrationEvent()) await loadEvents()
+  if (destination === location.hash) showPage(true)
+})
 setInterval(() => {
   if (!el('check-in').hidden && !el('desk').hidden) void refresh()
   if (!el('organizer').hidden && organizerKey) void loadCounts()

@@ -414,14 +414,4 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 #password-message { color: var(--error); }
 #password-message:empty { display: none; }
 
-.organizer-pricing { margin: 24px 0; }
-.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.pricing-grid h3 { margin-top: 0; }
-.plan-price { color: var(--accent); font-size: 1.6rem; font-weight: 750; }
-.plan-price span { color: var(--muted); font-size: 0.9rem; font-weight: 500; }
-#event-plan { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--input); color: var(--ink); font: inherit; }
-@media (max-width: 700px) {
-  .pricing-grid { grid-template-columns: 1fr; }
-}
-
 [aria-current="step"] { color: var(--accent); font-weight: 750; }
