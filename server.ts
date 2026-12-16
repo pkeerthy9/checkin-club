@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
 import { readFile, mkdir, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
@@ -46,7 +47,8 @@ const files = new Map([
   ['/jsQR.js', ['node_modules/jsqr/dist/jsQR.js', 'text/javascript']],
 ])
 const port = Number(process.env.PORT || 3000)
-createServer(async (req, res) => {
+const host = process.env.CHECKIN_HOST || '0.0.0.0'
+const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Cache-Control', 'no-store')
   try {
@@ -76,4 +78,5 @@ createServer(async (req, res) => {
     res.writeHead(500, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ message: 'Server error. Try again.' }))
   }
-}).listen(port, '0.0.0.0', () => console.log('Check-in desk listening on port ' + port))
+})
+server.listen(port, host, () => console.log('Check-in desk listening on port ' + (server.address() as AddressInfo).port))

@@ -1,5 +1,9 @@
 # Campus pilot
 
+## Software rehearsal
+
+Run `node --test` with Node.js 24 or newer. The HTTP rehearsal starts a local server and a temporary SQLite database. It registers 60 sample attendees, sends two overlapping check-ins for each of 45 passes, and checks that the organizer report shows 45 arrivals and 15 still expected. This checks counting under overlapping requests. Measure door-to-confirmation time separately at the event, where phones, cameras, and venue Wi-Fi affect the result.
+
 ## Before the event
 
 - Ask one club to use CheckIn Club for an upcoming event. Agree on who will approve the listing, run the door, and handle any support requests.
