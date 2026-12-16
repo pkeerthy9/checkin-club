@@ -37,6 +37,9 @@ const query = {
 }
 const files = new Map([
   ['/', ['public/index.html', 'text/html']],
+  ['/demo', ['public/demo.html', 'text/html']],
+  ['/demo.js', ['public/demo.js', 'text/javascript']],
+  ['/demo-pass.svg', ['public/demo-pass.svg', 'image/svg+xml']],
   ['/style.css', ['public/style.css', 'text/css']],
   ['/app.js', ['public/app.js', 'text/javascript']],
   ['/help.js', ['public/help.js', 'text/javascript']],

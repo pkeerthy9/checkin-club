@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try the demo | CheckIn Club</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/demo.js" defer></script>
+</head>
+<body>
+<header class="wrap topbar">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true">✦</span> CheckIn Club</a>
+  <a class="help-link" href="/">Live events</a>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div class="intro-content">
+      <h1>Try a sample check-in</h1>
+      <p>Rehearse a campus event from approval to attendance. This simulation runs in your browser with sample data.</p>
+    </div>
+  </div>
+  <section class="card" aria-labelledby="demo-event">
+    <h2 id="demo-event">Campus Code Sprint</h2>
+    <ol aria-label="Demo steps">
+      <li id="step-review">Admin review</li>
+      <li id="step-register">Participant registration</li>
+      <li id="step-arrival">Door check-in</li>
+      <li id="step-report">Attendance report</li>
+    </ol>
+    <p>Sample participant <strong>Alex Demo</strong></p>
+    <dl class="organizer-stats">
+      <div><dt>Registered</dt><dd id="demo-registered">0</dd></div>
+      <div><dt>Checked in</dt><dd id="demo-arrived">0</dd></div>
+    </dl>
+    <div class="inputs">
+      <button type="button" id="demo-next">Approve sample event</button>
+      <button type="button" class="secondary" id="demo-reset" hidden>Restart demo</button>
+    </div>
+    <p id="demo-status" role="status"></p>
+    <figure id="demo-pass" hidden>
+      <img src="/demo-pass.svg" width="144" height="144" alt="Sample QR pass for Alex Demo">
+      <figcaption>Sample pass for Alex Demo</figcaption>
+    </figure>
+    <div class="inputs">
+      <button type="button" id="demo-repeat" class="secondary" hidden>Try the same pass again</button>
+      <a class="button" id="demo-report" download="sample-attendance.csv" hidden>Download sample CSV</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

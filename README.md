@@ -45,4 +45,6 @@ An atomic database update records the arrival only when the pass has no check-in
 
 ## Campus pilot and portfolio demo
 
+[Try the sample check-in](https://checkin-club.checkinclub-apps.workers.dev/demo) to walk through event approval, registration, duplicate-pass handling, and the attendance report in your browser.
+
 Use the [pilot guide](docs/pilot.md) to rehearse check-in, collect anonymous results, and record a 90-second walkthrough with sample data. Run `node --test` to check event isolation, duplicate scans, and attendance totals locally.
